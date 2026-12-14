@@ -19,6 +19,16 @@ Requirements: Windows, [Node.js](https://nodejs.org) 20+, Claude Code and Codex 
 
 Double-click **`Start Dual.cmd`**. The first time it installs dependencies and builds. Dual opens in its own app window; close the window to quit.
 
+**Add it to the Start menu** (then just type "Dual" in Windows search):
+
+```
+powershell -ExecutionPolicy Bypass -File install-shortcut.ps1          # Start menu
+powershell -ExecutionPolicy Bypass -File install-shortcut.ps1 -Desktop # + desktop icon
+powershell -ExecutionPolicy Bypass -File install-shortcut.ps1 -Remove  # remove
+```
+
+The shortcut starts Dual silently (no console window). Opening it again while it's running just opens another window on the same instance. Dual stops by itself a few seconds after its last window is closed.
+
 Or from a terminal:
 
 ```

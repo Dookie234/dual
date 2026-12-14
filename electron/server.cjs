@@ -44,8 +44,8 @@ const host = {
   theme: (mode) => mode === 'dark' ? true : mode === 'light' ? false : null, // null = let the page use prefers-color-scheme
 };
 
-const coord = new Coordinator(new Store(DATA), emit);
-const api = createApi(coord, host);
+let coord = null;
+let api = null;
 
 // ------------------------------------------------------------ HTTP
 function readBody(req) {
@@ -62,6 +62,7 @@ const server = http.createServer(async (req, res) => {
   if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) { res.writeHead(403); return res.end(); }
 
   if (url.pathname.startsWith('/api/')) {
+    if (!api) { res.writeHead(503); return res.end(); }
     const tok = req.headers['x-dual-token'] || url.searchParams.get('t');
     if (tok !== TOKEN) { res.writeHead(401); return res.end(); }
     if (url.pathname === '/api/events') {
@@ -108,22 +109,59 @@ function findBrowser() {
   return candidates.find((c) => { try { return fs.statSync(c).isFile(); } catch { return false; } });
 }
 
-function shutdown() { for (const id of coord.runs.keys()) coord.stop(id); setTimeout(() => process.exit(0), 300); }
+function shutdown() {
+  if (coord) for (const id of coord.runs.keys()) coord.stop(id);
+  try { const i = JSON.parse(fs.readFileSync(INSTANCE, 'utf8')); if (i.pid === process.pid) fs.unlinkSync(INSTANCE); } catch {}
+  setTimeout(() => process.exit(0), 300);
+}
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-server.listen(Number(process.env.DUAL_PORT) || 0, '127.0.0.1', () => {
-  const port = server.address().port;
-  const appUrl = `http://127.0.0.1:${port}/#t=${TOKEN}`;
-  console.log(`Dual is running at ${appUrl}`);
-  if (process.argv.includes('--no-open')) return;
+const INSTANCE = path.join(DATA, 'instance.json');
+const NO_OPEN = process.argv.includes('--no-open');
+
+function openWindow(appUrl) {
   const browser = findBrowser();
-  if (!browser) {
-    spawn('cmd.exe', ['/c', 'start', '', appUrl], { detached: true, stdio: 'ignore' }).unref();
-    console.log('Opened in your default browser. Close this window to quit Dual.');
-    return;
-  }
+  if (!browser) { spawn('cmd.exe', ['/c', 'start', '', appUrl], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return; }
   const profile = path.join(DATA, 'window-profile');
-  const child = spawn(browser, [`--app=${appUrl}`, `--user-data-dir=${profile}`, '--window-size=1440,900', '--no-first-run', '--no-default-browser-check'], { stdio: 'ignore' });
-  child.on('exit', () => { console.log('Window closed, stopping Dual.'); shutdown(); });
-});
+  spawn(browser, [`--app=${appUrl}`, `--user-data-dir=${profile}`, '--window-size=1440,900', '--no-first-run', '--no-default-browser-check'], { detached: true, stdio: 'ignore' }).unref();
+}
+
+/** If Dual is already running, open a window on it and return true. */
+async function reuseRunning() {
+  try {
+    const i = JSON.parse(fs.readFileSync(INSTANCE, 'utf8'));
+    process.kill(i.pid, 0); // throws if not alive
+    const r = await fetch(`http://127.0.0.1:${i.port}/api/init`, { method: 'POST', headers: { 'X-Dual-Token': i.token, 'Content-Type': 'application/json' }, body: '[]', signal: AbortSignal.timeout(2000) });
+    if (!r.ok) return false;
+    if (!NO_OPEN) openWindow(`http://127.0.0.1:${i.port}/#t=${i.token}`);
+    console.log(`Dual is already running on port ${i.port}`);
+    return true;
+  } catch { return false; }
+}
+
+// Quit when every Dual window has been closed (no live event streams for a while).
+let everConnected = false;
+let idleTimer = null;
+function watchLifetime() {
+  if (NO_OPEN) return;
+  setInterval(() => {
+    if (clients.size > 0) { everConnected = true; clearTimeout(idleTimer); idleTimer = null; return; }
+    if (!idleTimer) idleTimer = setTimeout(() => { if (clients.size === 0) { console.log('All windows closed, stopping Dual.'); shutdown(); } }, everConnected ? 8000 : 90000);
+  }, 1000);
+}
+
+(async () => {
+  fs.mkdirSync(DATA, { recursive: true });
+  if (!process.env.DUAL_PORT && await reuseRunning()) return process.exit(0);
+  coord = new Coordinator(new Store(DATA), emit);
+  api = createApi(coord, host);
+  server.listen(Number(process.env.DUAL_PORT) || 0, '127.0.0.1', () => {
+    const port = server.address().port;
+    const appUrl = `http://127.0.0.1:${port}/#t=${TOKEN}`;
+    if (!process.env.DUAL_PORT) fs.writeFileSync(INSTANCE, JSON.stringify({ pid: process.pid, port, token: TOKEN }));
+    console.log(`Dual is running at ${appUrl}`);
+    if (!NO_OPEN) openWindow(appUrl);
+    watchLifetime();
+  });
+})();
