@@ -188,7 +188,7 @@ class Coordinator {
       this.setState(s, agent, t === 0 ? 'generating' : s.mode === 'build-review' && agent === b ? 'reviewing' : 'generating', instruction);
       const m = await this.turn(s, run, agent, instruction);
       if (run.cancelled || !m || m.status !== 'done') return;
-      if (s.mode === 'collaborate' && st.stopOnFinal && /\[FINAL\]\s*$/.test(m.text.trim())) return;
+      if (s.mode === 'collaborate' && st.stopOnFinal && m.final) return;
       if (s.mode === 'build-review' && agent === b && /\bAPPROVED\b/.test(m.text) && !/CHANGES REQUESTED/i.test(m.text)) return;
       if (st.maxCostUsd > 0) {
         const cost = s.agents.claude.stats.costUsd + s.agents.codex.stats.costUsd;
@@ -273,6 +273,7 @@ class Coordinator {
   }
 
   finishMessage(s, msg, res) {
+    if (FINAL_RE.test(msg.text)) { msg.final = true; msg.text = msg.text.replace(FINAL_RE, '').trimEnd(); }
     msg.meta.durationMs = Date.now() - (msg.startedAt || msg.createdAt);
     for (const st of msg.steps) if (st.status === 'running') st.status = res.cancelled ? 'cancelled' : 'done';
     if (res.cancelled) msg.status = 'interrupted';
@@ -343,7 +344,7 @@ function modeInstruction(mode, agent, t, max, isA, stopOnFinal) {
     case 'free':
       return t === 0 ? `Open conversation with ${o} and the user. Respond to the user's message.` : `Continue the conversation: respond to ${o}.`;
     default: { // collaborate
-      const fin = stopOnFinal ? ` When the work is complete and you agree with ${o}, give the final combined result and end your message with the exact line [FINAL].` : '';
+      const fin = stopOnFinal ? ` When the work is complete and you agree with ${o}, give the final combined result and end your message with the exact line [FINAL]. Only use [FINAL] when there is real finished work for a task; never for greetings, small talk or questions.` : '';
       if (last) return `Last turn. Produce the final combined result that merges the best of both contributions.`;
       if (t === 0) return `Collaborate mode. Start working on the user's request: propose an approach and begin. ${o} will build on your response.${fin}`;
       return `Collaborate mode. Build on ${o}'s last response: refine it, fix problems, and add what's missing.${fin}`;
@@ -359,6 +360,8 @@ function autoTitle(text) {
   const sp = cut.lastIndexOf(' ');
   return (sp > 20 ? cut.slice(0, sp) : cut).replace(/[,.;:!?-]+$/, '') + '…';
 }
+
+const FINAL_RE = /\n?[ \t]*\[FINAL\][ \t]*\s*$/;
 
 function stripUndef(o) { const r = {}; for (const k in o) if (o[k] !== undefined) r[k] = o[k]; return r; }
 

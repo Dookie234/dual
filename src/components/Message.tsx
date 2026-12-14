@@ -65,6 +65,8 @@ function Steps({ steps, live }: { steps: Step[]; live: boolean }) {
   );
 }
 
+const clean = (t: string) => t.replace(/\n?[ \t]*\[FINAL\][ \t]*\s*$/, '').trimEnd();
+
 function time(t: number) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 
 export const MessageView = memo(function MessageView({ m, onRegenerate, canRegenerate }: { m: Msg; onRegenerate?: (id: string) => void; canRegenerate: boolean }) {
@@ -107,7 +109,7 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
         <span className="time">{time(m.createdAt)}</span>
         {!live && m.status !== 'error' && (
           <div className="msg-actions">
-            <CopyButton text={m.text} />
+            <CopyButton text={clean(m.text)} />
             {canRegenerate && <button className="icon-btn press" aria-label="Regenerate" title="Regenerate" onClick={() => onRegenerate?.(m.id)}><RotateCcw /></button>}
             <button className={`icon-btn press${showMeta ? ' on' : ''}`} aria-label="Response details" title="Details" onClick={() => setShowMeta(!showMeta)}><Info /></button>
           </div>
@@ -115,7 +117,7 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
       </div>
       <div className="msg-body">
         <Steps steps={m.steps || []} live={live} />
-        {m.text ? <Markdown text={m.text} /> : live && !(m.steps || []).length ? (
+        {m.text ? <Markdown text={clean(m.text)} /> : live && !(m.steps || []).length ? (
           <div style={{ display: 'grid', gap: 8, padding: '6px 0', maxWidth: 420 }}>
             <div className="skeleton" style={{ width: '92%' }} /><div className="skeleton" style={{ width: '70%' }} />
           </div>

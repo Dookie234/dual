@@ -30,7 +30,7 @@ foreach ($path in $targets) {
   $lnk.TargetPath = Join-Path $env:WINDIR 'System32\conhost.exe'
   $lnk.Arguments = "--headless `"$node`" electron\server.cjs"
   $lnk.WorkingDirectory = $dir
-  $lnk.IconLocation = (Join-Path $dir 'build\icon.ico') + ',0'
+  $lnk.IconLocation = (Join-Path $dir 'build\dual.ico') + ',0'
   $lnk.Description = 'Watch Claude and Codex work together'
   $lnk.WindowStyle = 7
   $lnk.Save()
