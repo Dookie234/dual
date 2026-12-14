@@ -1,0 +1,121 @@
+export type AgentId = 'claude' | 'codex';
+export type Role = AgentId | 'user';
+export type Mode = 'collaborate' | 'debate' | 'build-review' | 'free' | 'manual';
+export type Target = 'both' | AgentId;
+export type Permission = 'read' | 'edit' | 'full';
+export type AgentStateName = 'idle' | 'waiting' | 'generating' | 'reviewing' | 'completed' | 'failed';
+
+export interface Step {
+  id: string;
+  type: 'command' | 'file' | 'read' | 'search' | 'tool' | 'note';
+  title: string;
+  detail?: string;
+  output?: string;
+  status: 'running' | 'done' | 'error' | 'cancelled';
+}
+
+export interface Message {
+  id: string;
+  role: Role;
+  kind?: 'btw';
+  question?: string;
+  text: string;
+  steps?: Step[];
+  status: 'streaming' | 'done' | 'interrupted' | 'error';
+  error?: string;
+  createdAt: number;
+  model?: string | null;
+  superseded?: boolean;
+  attachments?: string[];
+  target?: Target;
+  meta?: { durationMs?: number; inputTokens?: number; outputTokens?: number; costUsd?: number };
+}
+
+export interface AgentStats {
+  messages: number; durationMs: number; lastDurationMs: number;
+  inputTokens: number; outputTokens: number; costUsd: number;
+}
+
+export interface SessionMeta {
+  id: string;
+  title: string;
+  pinned: boolean;
+  createdAt: number;
+  updatedAt: number;
+  cwd: string;
+  mode: Mode;
+  target: Target;
+  permission: Permission;
+  running: boolean;
+  agents: Record<AgentId, { sessionId: string | null; model: string | null; stats: AgentStats }>;
+  agentState: Record<AgentId, { state: AgentStateName; task: string }>;
+}
+
+export interface Session extends SessionMeta { messages: Message[] }
+
+export interface SessionSummary {
+  id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; running: boolean; preview: string;
+}
+
+export interface Settings {
+  appName: string;
+  theme: 'light' | 'dark' | 'system';
+  reducedMotion: boolean;
+  density: 'comfortable' | 'compact';
+  models: Record<AgentId, string>;
+  instructions: Record<AgentId, string>;
+  mode: Mode;
+  target: Target;
+  startAgent: AgentId;
+  builder: AgentId;
+  maxTurns: number;
+  stopOnFinal: boolean;
+  permission: Permission;
+  maxCostUsd: number;
+  contextChars: number;
+  workspaceRoot: string;
+}
+
+export interface ConnectionInfo { path: string | null; ok: boolean; version: string | null; detail: string }
+
+export type DualEvent =
+  | { type: 'sessions'; sessions: SessionSummary[] }
+  | { type: 'meta'; session: SessionMeta }
+  | { type: 'full'; session: Session }
+  | { type: 'message'; sessionId: string; message: Message }
+  | { type: 'toast'; level: 'info' | 'warning' | 'error' | 'success'; text: string }
+  | { type: 'system-theme'; dark: boolean };
+
+export interface DualApi {
+  init(): Promise<{ sessions: SessionSummary[]; settings: Settings; platform: string; version: string }>;
+  session(id: string): Promise<Session>;
+  create(): Promise<Session>;
+  update(id: string, patch: Partial<Pick<SessionMeta, 'title' | 'pinned' | 'mode' | 'target' | 'permission' | 'cwd'>>): Promise<void>;
+  remove(id: string): Promise<void>;
+  send(id: string, payload: { text: string; target: Target; mode: Mode; attachments: string[]; permission: Permission }): Promise<void>;
+  stop(id: string): Promise<void>;
+  next(id: string, agent: AgentId): Promise<void>;
+  btw(id: string, agent: AgentId, question: string): Promise<void>;
+  regenerate(id: string, messageId: string): Promise<void>;
+  settings(patch: Partial<Settings>): Promise<Settings>;
+  connections(): Promise<Record<AgentId, ConnectionInfo>>;
+  pickFiles(): Promise<string[]>;
+  pickFolder(id?: string): Promise<string | null>;
+  openPath(p: string): Promise<string>;
+  theme(mode: Settings['theme']): Promise<boolean>;
+  onEvent(cb: (ev: DualEvent) => void): () => void;
+}
+
+declare global { interface Window { dual: DualApi } }
+
+export const AGENT_NAME: Record<Role, string> = { claude: 'Claude', codex: 'Codex', user: 'You' };
+export const MODE_LABEL: Record<Mode, string> = {
+  collaborate: 'Collaborate', debate: 'Debate', 'build-review': 'Build & Review', free: 'Free conversation', manual: 'Manual',
+};
+export const MODE_HINT: Record<Mode, string> = {
+  collaborate: 'Both work toward one combined result',
+  debate: 'Argue opposing views, then summarize',
+  'build-review': 'One builds, the other reviews',
+  free: 'Take turns up to the turn limit',
+  manual: 'You pick who responds next',
+};

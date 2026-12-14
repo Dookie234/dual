@@ -1,0 +1,225 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUp, ChevronDown, Lock, Paperclip, PencilLine, ShieldAlert, Square, X, Loader2 } from 'lucide-react';
+import { useStore } from '../store';
+import type { AgentId, Mode, Permission, Target } from '../types';
+import { AGENT_NAME, MODE_HINT, MODE_LABEL } from '../types';
+import { AgentMark, IconSwap, Logo, MenuItem, Popover } from './ui';
+
+const COMMANDS = [
+  { cmd: '/btw', args: '[claude|codex] question', desc: 'Side question in a private fork. Does not interrupt.' },
+  { cmd: '/claude', args: 'message', desc: 'Send to Claude only' },
+  { cmd: '/codex', args: 'message', desc: 'Send to Codex only' },
+  { cmd: '/both', args: 'message', desc: 'Send to both agents' },
+  { cmd: '/stop', args: '', desc: 'Stop all agents now' },
+  { cmd: '/next', args: 'claude|codex', desc: 'Let one agent respond next' },
+  { cmd: '/mode', args: 'collaborate|debate|build|free|manual', desc: 'Switch collaboration mode' },
+  { cmd: '/turns', args: 'number', desc: 'Agent turns per message' },
+  { cmd: '/edit', args: 'on|off|full', desc: 'File edit permission' },
+  { cmd: '/folder', args: '', desc: 'Choose the workspace folder' },
+  { cmd: '/new', args: '', desc: 'Start a new session' },
+  { cmd: '/settings', args: '', desc: 'Open settings' },
+];
+const MODES: Mode[] = ['collaborate', 'debate', 'build-review', 'free', 'manual'];
+const MODE_ALIAS: Record<string, Mode> = { collaborate: 'collaborate', collab: 'collaborate', debate: 'debate', build: 'build-review', review: 'build-review', 'build-review': 'build-review', free: 'free', manual: 'manual' };
+const PERM: Record<Permission, { label: string; desc: string; Icon: typeof Lock }> = {
+  read: { label: 'Read only', desc: 'Agents can read and run safe commands', Icon: Lock },
+  edit: { label: 'Can edit', desc: 'Agents can edit files in the workspace', Icon: PencilLine },
+  full: { label: 'Full access', desc: 'No sandbox. Use with care', Icon: ShieldAlert },
+};
+
+export function Composer({ centered = false }: { centered?: boolean }) {
+  const activeId = useStore((s) => s.activeId);
+  const meta = useStore((s) => (s.activeId ? s.meta[s.activeId] : undefined));
+  const settings = useStore((s) => s.settings)!;
+  const draft = useStore((s) => s.draft);
+  const setDraft = useStore((s) => s.setDraft);
+  const toast = useStore((s) => s.toast);
+  const [attachments, setAttachments] = useState<string[]>([]);
+  const [menu, setMenu] = useState<null | 'agent' | 'mode' | 'perm'>(null);
+  const [stopping, setStopping] = useState(false);
+  const [hl, setHl] = useState(0);
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const agentBtn = useRef<HTMLButtonElement>(null);
+  const modeBtn = useRef<HTMLButtonElement>(null);
+  const permBtn = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  const target: Target = meta?.target ?? settings.target;
+  const mode: Mode = meta?.mode ?? settings.mode;
+  const permission: Permission = meta?.permission ?? settings.permission;
+  const running = !!meta?.running;
+
+  useEffect(() => { if (!running) setStopping(false); }, [running]);
+  useEffect(() => { ta.current?.focus(); }, [activeId]);
+  useLayoutEffect(() => {
+    const el = ta.current; if (!el) return;
+    el.style.height = '0px'; el.style.height = Math.min(el.scrollHeight, 260) + 'px';
+  }, [draft]);
+
+  const setOpt = async (patch: { target?: Target; mode?: Mode; permission?: Permission }) => {
+    if (activeId) await window.dual.update(activeId, patch);
+    else await useStore.getState().saveSettings(patch);
+  };
+
+  // slash suggestions while typing the command word
+  const suggestions = useMemo(() => {
+    const m = /^\/(\S*)$/.exec(draft);
+    if (!m) return [];
+    return COMMANDS.filter((c) => c.cmd.slice(1).startsWith(m[1].toLowerCase()));
+  }, [draft]);
+  useEffect(() => setHl(0), [suggestions.length]);
+
+  const ensureSession = async () => activeId || (await useStore.getState().newSession());
+
+  const sendText = async (text: string, t: Target = target) => {
+    const id = await ensureSession();
+    setDraft(''); setAttachments([]);
+    await window.dual.send(id, { text, target: t, mode, attachments, permission });
+  };
+
+  const runCommand = async (raw: string) => {
+    const [, cmd, rest = ''] = /^\/(\w+)\s*([\s\S]*)$/.exec(raw) || [];
+    const arg = rest.trim();
+    const agentArg = (s: string): AgentId | null => (/^(claude|codex)$/i.test(s) ? (s.toLowerCase() as AgentId) : null);
+    switch ((cmd || '').toLowerCase()) {
+      case 'btw': {
+        const [first, ...more] = arg.split(/\s+/);
+        const named = agentArg(first || '');
+        const agent: AgentId = named || (target === 'codex' ? 'codex' : 'claude');
+        const q = (named ? more.join(' ') : arg).trim();
+        if (!q) return toast('info', 'Usage: /btw [claude|codex] your question');
+        const id = await ensureSession(); setDraft('');
+        return window.dual.btw(id, agent, q);
+      }
+      case 'claude': case 'codex': case 'both':
+        if (!arg) { await setOpt({ target: cmd as Target }); setDraft(''); return toast('success', `Now talking to ${cmd === 'both' ? 'both agents' : AGENT_NAME[cmd as AgentId]}`); }
+        return sendText(arg, cmd as Target);
+      case 'stop': setDraft(''); if (activeId) { setStopping(true); await window.dual.stop(activeId); } return;
+      case 'next': {
+        const a = agentArg(arg); if (!a) return toast('info', 'Usage: /next claude or /next codex');
+        const id = await ensureSession(); setDraft(''); return window.dual.next(id, a);
+      }
+      case 'mode': {
+        const m = MODE_ALIAS[arg.toLowerCase()]; if (!m) return toast('info', 'Modes: collaborate, debate, build, free, manual');
+        await setOpt({ mode: m }); setDraft(''); return toast('success', `Mode: ${MODE_LABEL[m]}`);
+      }
+      case 'turns': {
+        const n = parseInt(arg, 10); if (!(n >= 1 && n <= 20)) return toast('info', 'Usage: /turns 1-20');
+        await useStore.getState().saveSettings({ maxTurns: n }); setDraft(''); return toast('success', `Up to ${n} agent turns per message`);
+      }
+      case 'edit': {
+        const p: Permission | undefined = ({ on: 'edit', off: 'read', full: 'full' } as Record<string, Permission>)[arg.toLowerCase()];
+        if (!p) return toast('info', 'Usage: /edit on, off or full');
+        await setOpt({ permission: p }); setDraft(''); return toast('success', PERM[p].label);
+      }
+      case 'folder': { const id = await ensureSession(); setDraft(''); await window.dual.pickFolder(id); return; }
+      case 'new': setDraft(''); await useStore.getState().newSession(); return;
+      case 'settings': setDraft(''); useStore.getState().setUi({ settingsOpen: true }); return;
+      default: return sendText(raw);
+    }
+  };
+
+  const submit = async () => {
+    const text = draft.trim();
+    if (!text && !attachments.length) return;
+    if (text.startsWith('/') && !text.startsWith('//')) return runCommand(text);
+    await sendText(text.replace(/^\/\//, '/'));
+  };
+
+  const stop = async () => { if (!activeId) return; setStopping(true); await window.dual.stop(activeId); };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (suggestions.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); return setHl((hl + 1) % suggestions.length); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); return setHl((hl - 1 + suggestions.length) % suggestions.length); }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && suggestions[hl] && draft !== suggestions[hl].cmd)) {
+        e.preventDefault(); const c = suggestions[hl];
+        return setDraft(c.cmd + (c.args ? ' ' : ''));
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
+    if (e.key === 'Escape' && running) { e.preventDefault(); stop(); }
+  };
+
+  const hasText = !!draft.trim() || attachments.length > 0;
+  const btnState = stopping ? 'stopping' : running && !hasText ? 'stop' : hasText ? 'ready' : 'idle';
+  const P = PERM[permission];
+
+  return (
+    <div className={centered ? 'composer-slot' : ''}>
+      <div className="composer" ref={boxRef}>
+        {suggestions.length > 0 && (
+          <div className="popover slash-menu" style={{ position: 'absolute', bottom: 'calc(100% + 8px)', left: 0, right: 0 }}>
+            <div className="menu-label">Commands</div>
+            {suggestions.map((c, i) => (
+              <button key={c.cmd} ref={(el) => { if (i === hl && el) el.scrollIntoView({ block: 'nearest' }); }} className={`menu-item${i === hl ? ' hl' : ''}`} onMouseEnter={() => setHl(i)} onClick={() => { setDraft(c.cmd + (c.args ? ' ' : '')); ta.current?.focus(); }}>
+                <span className="cmd">{c.cmd}</span>
+                <span className="slash-desc">{c.desc}</span>{c.args && <span className="slash-args mono">{c.args}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        {attachments.length > 0 && (
+          <div className="attachments">
+            {attachments.map((a) => (
+              <span key={a} className="attachment" title={a}>
+                <Paperclip size={12} /><span>{a.split(/[\\/]/).pop()}</span>
+                <button aria-label="Remove attachment" onClick={() => setAttachments(attachments.filter((x) => x !== a))}><X /></button>
+              </span>
+            ))}
+          </div>
+        )}
+        <textarea
+          ref={ta} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey}
+          placeholder={running ? 'Interrupt and steer, or type /btw for a side question…' : 'Ask or instruct the agents, or type / for commands'}
+          aria-label="Message"
+        />
+        <div className="composer-row">
+          <button className="chip-btn round press" aria-label="Attach files" title="Attach files" onClick={async () => { const f = await window.dual.pickFiles(); if (f.length) setAttachments([...new Set([...attachments, ...f])]); }}><Paperclip /></button>
+          <button ref={agentBtn} className="chip-btn press" data-open={menu === 'agent'} onClick={() => setMenu(menu === 'agent' ? null : 'agent')} aria-haspopup="menu">
+            {target === 'both' ? <Logo size={16} /> : <AgentMark role={target} size={13} />}
+            <span className="lbl">{target === 'both' ? 'Both agents' : AGENT_NAME[target]}</span><ChevronDown className="chev" />
+          </button>
+          <button ref={modeBtn} className="chip-btn press" data-open={menu === 'mode'} onClick={() => setMenu(menu === 'mode' ? null : 'mode')} aria-haspopup="menu" disabled={target !== 'both'} style={target !== 'both' ? { opacity: 0.45 } : undefined}>
+            <span className="lbl">{MODE_LABEL[mode]}</span><ChevronDown className="chev" />
+          </button>
+          <button ref={permBtn} className={`chip-btn press${permission === 'full' ? ' warn' : ''}`} data-open={menu === 'perm'} onClick={() => setMenu(menu === 'perm' ? null : 'perm')} aria-haspopup="menu" title={P.desc}>
+            <P.Icon /><span className="lbl">{P.label}</span>
+          </button>
+          <span className="grow" />
+          <button
+            className="send press" disabled={btnState === 'idle'}
+            aria-label={btnState === 'stop' ? 'Stop' : running ? 'Interrupt and send' : 'Send'}
+            title={btnState === 'stop' ? 'Stop (Esc)' : running ? 'Interrupt and send (Enter)' : 'Send (Enter)'}
+            onClick={() => (btnState === 'stop' ? stop() : submit())}
+          >
+            <IconSwap k={btnState === 'ready' || btnState === 'idle' ? 'send' : btnState}>
+              {btnState === 'stopping' ? <Loader2 className="spin" style={{ animation: 'spin 0.8s linear infinite' }} /> : btnState === 'stop' ? <Square fill="currentColor" style={{ width: 13, height: 13 }} /> : <ArrowUp />}
+            </IconSwap>
+          </button>
+        </div>
+      </div>
+
+      <Popover open={menu === 'agent'} onClose={() => setMenu(null)} anchor={agentBtn} width={240}>
+        <div className="menu-label">Send to</div>
+        <MenuItem icon={<Logo size={16} />} selected={target === 'both'} onClick={() => { setOpt({ target: 'both' }); setMenu(null); }} desc="They respond according to the mode">Both agents</MenuItem>
+        <MenuItem icon={<AgentMark role="claude" size={13} />} selected={target === 'claude'} onClick={() => { setOpt({ target: 'claude' }); setMenu(null); }}>Claude only</MenuItem>
+        <MenuItem icon={<AgentMark role="codex" size={13} />} selected={target === 'codex'} onClick={() => { setOpt({ target: 'codex' }); setMenu(null); }}>Codex only</MenuItem>
+      </Popover>
+      <Popover open={menu === 'mode'} onClose={() => setMenu(null)} anchor={modeBtn} width={290}>
+        <div className="menu-label">Collaboration mode</div>
+        {MODES.map((m) => (
+          <MenuItem key={m} selected={mode === m} desc={m === 'build-review' ? `${AGENT_NAME[settings.builder]} builds, ${AGENT_NAME[settings.builder === 'claude' ? 'codex' : 'claude']} reviews` : MODE_HINT[m]} onClick={() => { setOpt({ mode: m }); setMenu(null); }}>{MODE_LABEL[m]}</MenuItem>
+        ))}
+      </Popover>
+      <Popover open={menu === 'perm'} onClose={() => setMenu(null)} anchor={permBtn} width={300}>
+        <div className="menu-label">Permissions</div>
+        {(Object.keys(PERM) as Permission[]).map((p) => {
+          const I = PERM[p].Icon;
+          return <MenuItem key={p} icon={<I className="lead" />} selected={permission === p} desc={PERM[p].desc} onClick={() => { setOpt({ permission: p }); setMenu(null); }}>{PERM[p].label}</MenuItem>;
+        })}
+      </Popover>
+      {!centered && <div className="composer-hint">Enter to send · Shift+Enter for a new line · Esc to stop · / for commands</div>}
+    </div>
+  );
+}

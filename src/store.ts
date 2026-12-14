@@ -1,0 +1,106 @@
+import { create } from 'zustand';
+import type { DualEvent, Message, Session, SessionMeta, SessionSummary, Settings } from './types';
+
+export interface Toast { id: number; level: 'info' | 'warning' | 'error' | 'success'; text: string }
+
+interface State {
+  ready: boolean;
+  settings: Settings | null;
+  sessions: SessionSummary[];
+  activeId: string | null;
+  meta: Record<string, SessionMeta>;
+  messages: Record<string, Message[]>;
+  toasts: Toast[];
+  ui: { sidebar: boolean; activity: boolean; settingsOpen: boolean; settingsTab: string; search: string; dark: boolean };
+  draft: string;
+
+  init(): Promise<void>;
+  apply(ev: DualEvent): void;
+  open(id: string | null): Promise<void>;
+  newSession(): Promise<string>;
+  setUi(patch: Partial<State['ui']>): void;
+  setDraft(t: string): void;
+  saveSettings(patch: Partial<Settings>): Promise<void>;
+  toast(level: Toast['level'], text: string): void;
+  dismiss(id: number): void;
+}
+
+let toastId = 1;
+const wide = () => window.innerWidth;
+
+export const useStore = create<State>((set, get) => ({
+  ready: false,
+  settings: null,
+  sessions: [],
+  activeId: null,
+  meta: {},
+  messages: {},
+  toasts: [],
+  ui: { sidebar: wide() >= 900, activity: wide() >= 1200, settingsOpen: false, settingsTab: 'appearance', search: '', dark: false },
+  draft: '',
+
+  async init() {
+    const r = await window.dual.init();
+    const dark = await window.dual.theme(r.settings.theme);
+    set({ settings: r.settings, sessions: r.sessions, ready: true, ui: { ...get().ui, dark } });
+  },
+
+  apply(ev) {
+    switch (ev.type) {
+      case 'sessions': set({ sessions: ev.sessions }); break;
+      case 'meta': set((s) => ({ meta: { ...s.meta, [ev.session.id]: ev.session } })); break;
+      case 'full': {
+        const { messages, ...meta } = ev.session;
+        set((s) => ({ meta: { ...s.meta, [meta.id]: meta }, messages: { ...s.messages, [meta.id]: messages } }));
+        break;
+      }
+      case 'message': set((s) => {
+        const list = s.messages[ev.sessionId];
+        if (!list) return {};
+        const i = list.findIndex((m) => m.id === ev.message.id);
+        const next = i >= 0 ? list.slice() : [...list, ev.message];
+        if (i >= 0) next[i] = ev.message;
+        return { messages: { ...s.messages, [ev.sessionId]: next } };
+      }); break;
+      case 'toast': get().toast(ev.level, ev.text); break;
+      case 'system-theme':
+        if (get().settings?.theme === 'system') set((s) => ({ ui: { ...s.ui, dark: ev.dark } }));
+        break;
+    }
+  },
+
+  async open(id) {
+    set({ activeId: id });
+    if (!id) return;
+    if (window.innerWidth < 900) set((s) => ({ ui: { ...s.ui, sidebar: false } }));
+    const full = await window.dual.session(id);
+    const { messages, ...meta } = full as Session;
+    set((s) => ({ meta: { ...s.meta, [id]: meta }, messages: { ...s.messages, [id]: messages } }));
+  },
+
+  async newSession() {
+    const s = await window.dual.create();
+    const { messages, ...meta } = s;
+    set((st) => ({ activeId: s.id, meta: { ...st.meta, [s.id]: meta }, messages: { ...st.messages, [s.id]: messages } }));
+    return s.id;
+  },
+
+  setUi(patch) { set((s) => ({ ui: { ...s.ui, ...patch } })); },
+  setDraft(t) { set({ draft: t }); },
+
+  async saveSettings(patch) {
+    const next = await window.dual.settings(patch);
+    set({ settings: next });
+    if ('theme' in patch) {
+      const dark = await window.dual.theme(next.theme);
+      set((s) => ({ ui: { ...s.ui, dark } }));
+    }
+  },
+
+  toast(level, text) {
+    const id = toastId++;
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, level, text }] }));
+    setTimeout(() => get().dismiss(id), level === 'error' ? 7000 : 4200);
+  },
+  dismiss(id) { set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })); },
+}));

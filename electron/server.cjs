@@ -1,0 +1,129 @@
+// Browser-app mode: runs Dual's backend with plain Node and opens the UI in a frameless
+// Edge/Chrome app window. No Electron needed.
+//   node electron/server.cjs            start + open window
+//   node electron/server.cjs --no-open  start only (prints the URL)
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const crypto = require('node:crypto');
+const { spawn, execFile } = require('node:child_process');
+const { Store } = require('./store.cjs');
+const { Coordinator } = require('./coordinator.cjs');
+const { createApi } = require('./api.cjs');
+
+const ROOT = path.join(__dirname, '..', 'dist');
+const DATA = process.env.DUAL_DATA_DIR || path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'Dual');
+const TOKEN = process.env.DUAL_TOKEN || crypto.randomBytes(24).toString('hex');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.json': 'application/json', '.ico': 'image/x-icon' };
+
+const clients = new Set();
+function emit(ev) { const data = `data: ${JSON.stringify(ev)}\n\n`; for (const res of clients) res.write(data); }
+
+// ------------------------------------------------------------ native dialogs via PowerShell (Windows)
+function ps(script) {
+  return new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-STA', '-Command', script], { windowsHide: true, maxBuffer: 1 << 20 }, (err, out) => resolve(err ? '' : String(out).trim()));
+  });
+}
+const FORMS = 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; ShowInTaskbar=$false; WindowState="Minimized"};';
+const host = {
+  version: require('../package.json').version,
+  emit,
+  pickFiles: async () => {
+    if (process.platform !== 'win32') return [];
+    const out = await ps(`${FORMS} $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Multiselect = $true; if ($d.ShowDialog($f) -eq 'OK') { $d.FileNames -join "\`n" }`);
+    return out ? out.split(/\r?\n/).filter(Boolean) : [];
+  },
+  pickFolder: async () => {
+    if (process.platform !== 'win32') return null;
+    const out = await ps(`${FORMS} $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.ShowNewFolderButton = $true; if ($d.ShowDialog($f) -eq 'OK') { $d.SelectedPath }`);
+    return out || null;
+  },
+  openPath: async (p) => { spawn(process.platform === 'win32' ? 'explorer.exe' : 'xdg-open', [p], { detached: true, stdio: 'ignore' }).unref(); return ''; },
+  theme: (mode) => mode === 'dark' ? true : mode === 'light' ? false : null, // null = let the page use prefers-color-scheme
+};
+
+const coord = new Coordinator(new Store(DATA), emit);
+const api = createApi(coord, host);
+
+// ------------------------------------------------------------ HTTP
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let b = ''; req.setEncoding('utf8');
+    req.on('data', (c) => { b += c; if (b.length > 5e6) req.destroy(); });
+    req.on('end', () => { try { resolve(b ? JSON.parse(b) : []); } catch (e) { reject(e); } });
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  // DNS-rebinding guard: only accept our own loopback host.
+  if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) { res.writeHead(403); return res.end(); }
+
+  if (url.pathname.startsWith('/api/')) {
+    const tok = req.headers['x-dual-token'] || url.searchParams.get('t');
+    if (tok !== TOKEN) { res.writeHead(401); return res.end(); }
+    if (url.pathname === '/api/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write(': ok\n\n');
+      clients.add(res);
+      const ping = setInterval(() => res.write(': ping\n\n'), 20000);
+      req.on('close', () => { clearInterval(ping); clients.delete(res); });
+      return;
+    }
+    const name = url.pathname.slice(5);
+    if (req.method !== 'POST' || !Object.prototype.hasOwnProperty.call(api, name)) { res.writeHead(404); return res.end(); }
+    try {
+      const args = await readBody(req);
+      const result = await api[name](...(Array.isArray(args) ? args : []));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(result === undefined ? null : result));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: e.message }));
+    }
+  }
+
+  // static files from dist/
+  let p = path.normalize(path.join(ROOT, decodeURIComponent(url.pathname)));
+  if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  if (url.pathname === '/' || !fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(ROOT, 'index.html');
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream', 'Cache-Control': p.endsWith('index.html') ? 'no-cache' : 'max-age=31536000, immutable' });
+  fs.createReadStream(p).pipe(res);
+});
+
+// ------------------------------------------------------------ app window
+function findBrowser() {
+  const pf = process.env['ProgramFiles'] || 'C:\\Program Files';
+  const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const local = process.env.LOCALAPPDATA || '';
+  const candidates = [
+    path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  ];
+  return candidates.find((c) => { try { return fs.statSync(c).isFile(); } catch { return false; } });
+}
+
+function shutdown() { for (const id of coord.runs.keys()) coord.stop(id); setTimeout(() => process.exit(0), 300); }
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+server.listen(Number(process.env.DUAL_PORT) || 0, '127.0.0.1', () => {
+  const port = server.address().port;
+  const appUrl = `http://127.0.0.1:${port}/#t=${TOKEN}`;
+  console.log(`Dual is running at ${appUrl}`);
+  if (process.argv.includes('--no-open')) return;
+  const browser = findBrowser();
+  if (!browser) {
+    spawn('cmd.exe', ['/c', 'start', '', appUrl], { detached: true, stdio: 'ignore' }).unref();
+    console.log('Opened in your default browser. Close this window to quit Dual.');
+    return;
+  }
+  const profile = path.join(DATA, 'window-profile');
+  const child = spawn(browser, [`--app=${appUrl}`, `--user-data-dir=${profile}`, '--window-size=1440,900', '--no-first-run', '--no-default-browser-check'], { stdio: 'ignore' });
+  child.on('exit', () => { console.log('Window closed, stopping Dual.'); shutdown(); });
+});

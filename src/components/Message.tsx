@@ -1,0 +1,143 @@
+import { memo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ChevronRight, CircleSlash, FileText, Info, ListChecks, RotateCcw, Search, SquareTerminal, Wrench, FileSearch, MessageCircleQuestion } from 'lucide-react';
+import type { Message as Msg, Step } from '../types';
+import { AGENT_NAME } from '../types';
+import { AgentMark, EASE, fmtDuration } from './ui';
+import { CopyButton, Markdown } from './Markdown';
+
+const stepIcon = { command: SquareTerminal, file: FileText, read: FileSearch, search: Search, tool: Wrench, note: ListChecks };
+
+function summarize(steps: Step[]) {
+  const c = { command: 0, file: 0, other: 0 };
+  for (const s of steps) { if (s.type === 'command') c.command++; else if (s.type === 'file') c.file++; else c.other++; }
+  const parts = [];
+  if (c.command) parts.push(`${c.command} command${c.command > 1 ? 's' : ''}`);
+  if (c.file) parts.push(`${c.file} file change${c.file > 1 ? 's' : ''}`);
+  if (c.other) parts.push(`${c.other} other step${c.other > 1 ? 's' : ''}`);
+  return parts.join(', ');
+}
+
+function StepRow({ step }: { step: Step }) {
+  const [open, setOpen] = useState(false);
+  const Icon = stepIcon[step.type] || Wrench;
+  const hasMore = !!(step.output || (step.detail && step.type !== 'command'));
+  const mono = step.type === 'command' || step.type === 'file' || step.type === 'read';
+  return (
+    <div className="step">
+      <div className={`step-row${hasMore ? ' clickable' : ''}${step.status === 'error' ? ' error' : ''}`} onClick={() => hasMore && setOpen(!open)}>
+        <Icon />
+        <span className={`st${mono ? '' : ' plain'}${step.status === 'running' ? ' shimmer' : ''}`}>{step.title}</span>
+        <span className="badge">{step.status === 'running' ? '' : step.status === 'error' ? (step.detail || 'failed') : step.status === 'cancelled' ? 'stopped' : step.type === 'command' ? step.detail : ''}</span>
+      </div>
+      <AnimatePresence initial={false}>
+        {open && hasMore && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: EASE }} style={{ overflow: 'hidden' }}>
+            <div className="step-out">{[step.type !== 'command' ? step.detail : '', step.output].filter(Boolean).join('\n\n') || '(no output)'}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Steps({ steps, live }: { steps: Step[]; live: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!steps.length) return null;
+  const running = steps.filter((s) => s.status === 'running');
+  const current = running[running.length - 1];
+  return (
+    <div className="steps">
+      <button className={`steps-toggle press${open ? ' open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+        <ChevronRight className="chev" />
+        {live && current
+          ? <span className="shimmer">{current.type === 'command' ? 'Running ' : 'Working: '}{current.title.split('\n')[0].slice(0, 70)}</span>
+          : <span>{live ? 'Working' : 'Worked'} · {summarize(steps)}</span>}
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25, ease: EASE }} style={{ overflow: 'hidden' }}>
+            <div className="step-list">{steps.map((s) => <StepRow key={s.id} step={s} />)}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function time(t: number) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+
+export const MessageView = memo(function MessageView({ m, onRegenerate, canRegenerate }: { m: Msg; onRegenerate?: (id: string) => void; canRegenerate: boolean }) {
+  const [showMeta, setShowMeta] = useState(false);
+  const live = m.status === 'streaming';
+  const enter = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.32, ease: EASE } };
+
+  if (m.role === 'user') {
+    return (
+      <motion.div className="msg user" {...enter}>
+        <div className="msg-head">
+          <AgentMark role="user" />
+          <span className="who">You</span>
+          {m.target && m.target !== 'both' && <span className="msg-tag">to {AGENT_NAME[m.target]}</span>}
+          <span className="time">{time(m.createdAt)}</span>
+        </div>
+        <div className="msg-body"><div className="bubble">{m.text}</div></div>
+      </motion.div>
+    );
+  }
+
+  if (m.kind === 'btw') {
+    return (
+      <motion.div className="btw" {...enter}>
+        <div className="btw-head"><MessageCircleQuestion size={14} /> Side question to {AGENT_NAME[m.role]} · not shared with the other agent</div>
+        <div className="btw-q">{m.question}</div>
+        {m.text ? <Markdown text={m.text} /> : live ? <span className="status-line"><span className="shimmer">Thinking about it…</span></span> : null}
+        {m.status === 'error' && <div className="err-box">{m.error}</div>}
+      </motion.div>
+    );
+  }
+
+  const meta = m.meta || {};
+  return (
+    <motion.div className="msg" {...enter} aria-busy={live}>
+      <div className="msg-head">
+        <AgentMark role={m.role} />
+        <span className="who">{AGENT_NAME[m.role]}</span>
+        {m.model && <span className="model">{m.model}</span>}
+        <span className="time">{time(m.createdAt)}</span>
+        {!live && m.status !== 'error' && (
+          <div className="msg-actions">
+            <CopyButton text={m.text} />
+            {canRegenerate && <button className="icon-btn press" aria-label="Regenerate" title="Regenerate" onClick={() => onRegenerate?.(m.id)}><RotateCcw /></button>}
+            <button className={`icon-btn press${showMeta ? ' on' : ''}`} aria-label="Response details" title="Details" onClick={() => setShowMeta(!showMeta)}><Info /></button>
+          </div>
+        )}
+      </div>
+      <div className="msg-body">
+        <Steps steps={m.steps || []} live={live} />
+        {m.text ? <Markdown text={m.text} /> : live && !(m.steps || []).length ? (
+          <div style={{ display: 'grid', gap: 8, padding: '6px 0', maxWidth: 420 }}>
+            <div className="skeleton" style={{ width: '92%' }} /><div className="skeleton" style={{ width: '70%' }} />
+          </div>
+        ) : null}
+        {m.status === 'error' && <div className="err-box">{m.error || 'Something went wrong.'}</div>}
+        {m.status === 'interrupted' && <div className="interrupted"><CircleSlash size={13} /> Interrupted</div>}
+        {!live && m.status !== 'error' && (
+          <>
+            <AnimatePresence initial={false}>
+              {showMeta && (
+                <motion.div className="meta-row" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2, ease: EASE }}>
+                  <span>Time {fmtDuration(meta.durationMs)}</span>
+                  {meta.inputTokens != null && <span>Input {meta.inputTokens.toLocaleString()} tokens</span>}
+                  {meta.outputTokens != null && <span>Output {meta.outputTokens.toLocaleString()} tokens</span>}
+                  {meta.costUsd != null && <span>Cost ${meta.costUsd.toFixed(4)}</span>}
+                  {m.model && <span>Model {m.model}</span>}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </>
+        )}
+      </div>
+    </motion.div>
+  );
+});

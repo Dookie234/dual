@@ -1,0 +1,123 @@
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react';
+import { useStore } from './store';
+import { Sidebar } from './components/Sidebar';
+import { Conversation } from './components/Conversation';
+import { ActivityPanel } from './components/ActivityPanel';
+import { SettingsModal } from './components/SettingsModal';
+import { EASE_EMPH, Logo, Toasts } from './components/ui';
+
+function useWidth() {
+  const [w, setW] = useState(window.innerWidth);
+  useEffect(() => { const f = () => setW(window.innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  return w;
+}
+
+export default function App() {
+  const ready = useStore((s) => s.ready);
+  const settings = useStore((s) => s.settings);
+  const ui = useStore((s) => s.ui);
+  const setUi = useStore((s) => s.setUi);
+  const activeTitle = useStore((s) => (s.activeId ? s.meta[s.activeId]?.title : undefined));
+  const width = useWidth();
+  const sideOverlay = width < 900;
+  const actOverlay = width < 1200;
+  const firstTheme = useRef(true);
+
+  useEffect(() => {
+    const off = window.dual.onEvent((ev) => useStore.getState().apply(ev));
+    useStore.getState().init();
+    return off;
+  }, []);
+
+  // theme / density / motion on <html>, with an animated (not flashing) theme switch
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!firstTheme.current) { root.classList.add('theme-anim'); setTimeout(() => root.classList.remove('theme-anim'), 400); }
+    firstTheme.current = false;
+    root.dataset.theme = ui.dark ? 'dark' : 'light';
+  }, [ui.dark]);
+  useEffect(() => {
+    if (!settings) return;
+    document.documentElement.dataset.density = settings.density;
+    document.documentElement.dataset.reduced = String(settings.reducedMotion);
+    document.title = settings.appName;
+  }, [settings]);
+
+  // collapse panels when the window gets narrow
+  useEffect(() => { if (sideOverlay) setUi({ sidebar: false }); }, [sideOverlay, setUi]);
+  useEffect(() => { if (actOverlay) setUi({ activity: false }); }, [actOverlay, setUi]);
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'n') { e.preventDefault(); useStore.getState().newSession(); }
+      else if (key === ',') { e.preventDefault(); setUi({ settingsOpen: true }); }
+      else if (key === 'b') { e.preventDefault(); setUi({ sidebar: !useStore.getState().ui.sidebar }); }
+      else if (key === 'j') { e.preventDefault(); setUi({ activity: !useStore.getState().ui.activity }); }
+      else if (key === 'k') { e.preventDefault(); setUi({ sidebar: true }); setTimeout(() => document.getElementById('session-search')?.focus(), 50); }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [setUi]);
+
+  if (!ready || !settings) return <div className="app" />;
+  const panel = { duration: 0.32, ease: EASE_EMPH };
+
+  return (
+    <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+      <div className="app">
+        <header className={`titlebar${navigator.userAgent.includes('Windows') && !(window.dual as { isWeb?: boolean }).isWeb ? ' win' : ''}`}>
+          <button className="icon-btn press" aria-label="Toggle sidebar (Ctrl+B)" title="Toggle sidebar (Ctrl+B)" onClick={() => setUi({ sidebar: !ui.sidebar })}><PanelLeft /></button>
+          <div className="brand"><Logo size={20} /><span>{settings.appName}</span></div>
+          <div className="title-center">
+            {activeTitle && activeTitle !== 'New session' ? <><span className="t">{activeTitle}</span><span className="sep">·</span></> : null}
+            <span>Claude × Codex</span>
+          </div>
+          <div className="spacer" />
+          <button className={`icon-btn press${ui.activity ? ' on' : ''}`} aria-label="Toggle activity panel (Ctrl+J)" title="Activity (Ctrl+J)" onClick={() => setUi({ activity: !ui.activity })}><PanelRight /></button>
+          <button className="icon-btn press" aria-label="Settings (Ctrl+,)" title="Settings (Ctrl+,)" onClick={() => setUi({ settingsOpen: true })}><SettingsIcon /></button>
+        </header>
+
+        <div className="body">
+          {sideOverlay ? (
+            <AnimatePresence>
+              {ui.sidebar && <motion.div key="s-scrim" className="scrim" onClick={() => setUi({ sidebar: false })} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
+              {ui.sidebar && (
+                <motion.div key="s-panel" style={{ position: 'absolute', inset: '0 auto 0 0', zIndex: 40 }} initial={{ x: -260 }} animate={{ x: 0 }} exit={{ x: -260, transition: { duration: 0.2 } }} transition={panel}>
+                  <Sidebar overlay />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          ) : (
+            <motion.div className="sidebar-wrap" initial={false} animate={{ width: ui.sidebar ? 248 : 0, opacity: ui.sidebar ? 1 : 0 }} transition={panel}>
+              <Sidebar overlay={false} />
+            </motion.div>
+          )}
+
+          <main className="main"><Conversation /></main>
+
+          {actOverlay ? (
+            <AnimatePresence>
+              {ui.activity && <motion.div key="a-scrim" className="scrim" onClick={() => setUi({ activity: false })} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
+              {ui.activity && (
+                <motion.div key="a-panel" style={{ position: 'absolute', inset: width < 560 ? 'auto 0 0 0' : '0 0 0 auto', zIndex: 40 }}
+                  initial={width < 560 ? { y: '100%' } : { x: 300 }} animate={width < 560 ? { y: 0 } : { x: 0 }} exit={width < 560 ? { y: '100%', transition: { duration: 0.2 } } : { x: 300, transition: { duration: 0.2 } }} transition={panel}>
+                  <ActivityPanel overlay />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          ) : (
+            <motion.div className="activity-wrap" initial={false} animate={{ width: ui.activity ? 288 : 0, opacity: ui.activity ? 1 : 0 }} transition={panel}>
+              <ActivityPanel overlay={false} />
+            </motion.div>
+          )}
+        </div>
+        <SettingsModal />
+        <Toasts />
+      </div>
+    </MotionConfig>
+  );
+}

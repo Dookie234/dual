@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowDown, Code2, Hammer, Scale, Telescope } from 'lucide-react';
+import { useStore } from '../store';
+import type { AgentId, Message } from '../types';
+import { AGENT_NAME } from '../types';
+import { MessageView } from './Message';
+import { Composer } from './Composer';
+import { AgentMark, EASE, EASE_EMPH } from './ui';
+
+const EXAMPLES = [
+  { icon: Hammer, label: 'Build something together', prompt: 'Build a small, polished to-do app in a single HTML file. Claude, propose the structure; Codex, implement it; then refine it together.', mode: 'collaborate' as const },
+  { icon: Scale, label: 'Debate an idea', prompt: 'Debate: should a small startup build its backend as a monolith or as microservices?', mode: 'debate' as const },
+  { icon: Code2, label: 'Review my code', prompt: 'Review the code in this workspace folder for bugs, security issues and readability. One of you builds a list of fixes, the other reviews it.', mode: 'build-review' as const },
+  { icon: Telescope, label: 'Research a topic', prompt: 'Research the trade-offs between SQLite and PostgreSQL for a desktop app that may later sync to the cloud. Combine your findings into one recommendation.', mode: 'collaborate' as const },
+];
+
+function EmptyState() {
+  const setDraft = useStore((s) => s.setDraft);
+  const activeId = useStore((s) => s.activeId);
+  const pick = async (e: (typeof EXAMPLES)[number]) => {
+    setDraft(e.prompt);
+    if (activeId) await window.dual.update(activeId, { mode: e.mode, target: 'both' });
+    else await useStore.getState().saveSettings({ mode: e.mode, target: 'both' });
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus());
+  };
+  return (
+    <div className="empty">
+      <motion.div className="empty-mark" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6, ease: EASE_EMPH }}>
+        <svg width="168" height="44" viewBox="0 0 168 44" aria-hidden>
+          <circle cx="22" cy="22" r="14" fill="currentColor" />
+          <line x1="44" y1="22" x2="124" y2="22" stroke="var(--border-strong)" strokeWidth="1.5" />
+          <motion.line x1="44" y1="22" x2="124" y2="22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"
+            strokeDasharray="14 66" initial={{ strokeDashoffset: 80 }} animate={{ strokeDashoffset: 0 }}
+            transition={{ duration: 2.4, ease: 'linear', repeat: Infinity }} />
+          <circle cx="146" cy="22" r="13.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </motion.div>
+      <motion.h1 initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.05, ease: EASE }}>Two minds. One workspace.</motion.h1>
+      <motion.p className="sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.1, ease: EASE }}>
+        Give Claude and Codex a problem, and watch them work through it together.
+      </motion.p>
+      <motion.div style={{ width: '100%', maxWidth: 720 }} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.15, ease: EASE }}>
+        <Composer centered />
+        <div className="examples">
+          {EXAMPLES.map((e) => (
+            <button key={e.label} className="example press" onClick={() => pick(e)}><e.icon />{e.label}</button>
+          ))}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function ManualBar({ id }: { id: string }) {
+  return (
+    <div className="manual-bar">
+      <span>Who responds next?</span>
+      {(['claude', 'codex'] as AgentId[]).map((a) => (
+        <button key={a} className="pill-btn press" onClick={() => window.dual.next(id, a)}><AgentMark role={a} size={12} />{AGENT_NAME[a]}</button>
+      ))}
+    </div>
+  );
+}
+
+const EMPTY: Message[] = [];
+
+export function Conversation() {
+  const activeId = useStore((s) => s.activeId);
+  const messages = useStore((s) => (s.activeId ? s.messages[s.activeId] : undefined)) ?? EMPTY;
+  const meta = useStore((s) => (s.activeId ? s.meta[s.activeId] : undefined));
+  const scroller = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const [showJump, setShowJump] = useState(false);
+
+  const visible = messages.filter((m) => !m.superseded);
+  const lastAgentId = [...visible].reverse().find((m) => m.role !== 'user' && !m.kind)?.id;
+
+  const onScroll = () => {
+    const el = scroller.current; if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    nearBottom.current = near;
+    setShowJump(!near);
+  };
+  const toBottom = useCallback((smooth = false) => {
+    const el = scroller.current; if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  }, []);
+
+  // Follow new output only if the reader is already near the bottom.
+  useLayoutEffect(() => { if (nearBottom.current) toBottom(); }, [messages, toBottom]);
+  useEffect(() => { nearBottom.current = true; setShowJump(false); requestAnimationFrame(() => toBottom()); }, [activeId, toBottom]);
+
+  const regenerate = useCallback((mid: string) => { if (activeId) window.dual.regenerate(activeId, mid); }, [activeId]);
+
+  if (!activeId || visible.length === 0) return <EmptyState />;
+
+  return (
+    <>
+      <div className="convo" ref={scroller} onScroll={onScroll}>
+        <div className="convo-inner" role="log" aria-live="polite">
+          {visible.map((m) => (
+            <MessageView key={m.id} m={m} onRegenerate={regenerate} canRegenerate={m.id === lastAgentId && !meta?.running} />
+          ))}
+        </div>
+      </div>
+      <div className="composer-dock">
+        <div className="inner">
+          <AnimatePresence>
+            {showJump && (
+              <motion.button className="jump press" onClick={() => toBottom(true)}
+                initial={{ opacity: 0, y: 6, x: '-50%' }} animate={{ opacity: 1, y: 0, x: '-50%' }} exit={{ opacity: 0, y: 4, x: '-50%', transition: { duration: 0.12 } }}
+                transition={{ duration: 0.2, ease: EASE }}>
+                <ArrowDown /> Jump to latest
+              </motion.button>
+            )}
+          </AnimatePresence>
+          {meta && meta.mode === 'manual' && meta.target === 'both' && !meta.running && <ManualBar id={activeId} />}
+          <Composer />
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,38 @@
+{
+  "name": "dual",
+  "productName": "Dual",
+  "version": "0.1.0",
+  "description": "Watch Claude and Codex work together.",
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "start": "node electron/server.cjs",
+    "app": "npm run build && node electron/server.cjs",
+    "electron": "npx --yes electron@45 .",
+    "shot": "node scripts/shot.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
+    "highlight.js": "^11.12.0",
+    "katex": "^0.19.1",
+    "lucide-react": "^1.91.0",
+    "motion": "^15.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}
