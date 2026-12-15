@@ -3,17 +3,37 @@
 Watch **Claude** (Claude Code) and **Codex** (OpenAI Codex CLI) work together in one workspace, and jump in whenever you want.
 
 - One shared, live conversation: every message, command, file change and result as it happens
-- Modes: **Collaborate**, **Debate**, **Build & Review**, **Free conversation**, **Manual**
+- Modes: **Collaborate**, **Debate**, **Build & Review**, **Free conversation**, **Manual**, **Goal**
+- **/goal** (or **/loop**): they keep taking turns until the goal is done and both agents confirm it (with a safety turn limit)
+- Pick who answers first (Claude or Codex); in Manual mode the starter answers, then you choose who goes next
 - Talk to both, or just one (`/claude …`, `/codex …`)
 - **Interrupt** any time: Esc / Stop, or just send a new message to steer
 - **/btw** side questions: ask an agent something in a private fork without derailing the main thread
-- Real stats per agent: model, status, current task, duration, tokens, cost (Claude)
+- Real stats per agent: model, status, current task, duration, tokens
+- **Usage limits**: 5-hour and weekly usage rings for both Claude and Codex, with reset times
+- Fast turns: Claude and Codex stay running between turns (Codex via its app-server), so there is no startup delay and Codex streams live
 - Permissions per session: Read only (default), Can edit, Full access
 - Sessions saved locally, light/dark/system theme, reduced motion, compact density
 
 Dual drives the Claude Code and Codex CLIs you already have installed and logged in, so it uses your existing plans. No API keys are stored.
 
-## Run it
+## Install (Windows)
+
+1. Download **DualSetup.exe** from the [latest release](../../releases/latest) and run it.
+   Windows SmartScreen may warn because the exe isn't code-signed: click **More info → Run anyway**.
+2. Type **Dual** in Windows search to open it.
+
+Setup installs for your user only (no admin needed) into `%LOCALAPPDATA%\Programs\Dual`:
+
+- the Dual app, a Start menu shortcut (optional desktop icon) and an entry in **Settings → Apps** to uninstall it
+- Node.js, only if you don't already have Node 20+ (a private copy, downloaded from nodejs.org and checked against its official checksum)
+- the **Claude ↔ Codex MCP bridge** ([claude-codex-bridge](https://github.com/Dookie234/claude-codex-bridge)), so Claude Code and Codex can also ask each other from their own terminals. Your other MCP servers and settings are kept (skip it with `DualSetup.exe --no-bridge`)
+
+You also need [Claude Code](https://docs.claude.com/en/docs/claude-code) and [Codex CLI](https://github.com/openai/codex), installed and logged in, plus Microsoft Edge or Chrome (Dual opens in an app window). Run setup again to update; your sessions are kept in `%APPDATA%\Dual`.
+
+Build the installer yourself: `powershell -ExecutionPolicy Bypass -File installer\build.ps1` → `release\DualSetup.exe`.
+
+## Run from source
 
 Requirements: Windows, [Node.js](https://nodejs.org) 20+, Claude Code and Codex CLI (both logged in), Microsoft Edge or Chrome.
 
