@@ -20,7 +20,7 @@ using Microsoft.Win32;
 
 class DualSetup
 {
-    const string Version = "0.3.3";
+    const string Version = "0.3.4";
     const string ClaudeServerName = "codex-bridge";   // bridge name inside Claude Code
     const string CodexServerName  = "claude-bridge";  // bridge name inside Codex
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Dual";
@@ -108,7 +108,9 @@ class DualSetup
                 e.ExtractToFile(target, true);
             }
         }
-        string icon = Path.Combine(dir, "dual.ico");
+        // versioned file name: Windows caches shortcut icons by path, so a new name shows a changed icon right away
+        foreach (string old in Directory.GetFiles(dir, "dual*.ico")) try { File.Delete(old); } catch { }
+        string icon = Path.Combine(dir, "dual-" + Version + ".ico");
         File.Copy(Path.Combine(app, @"build\dual.ico"), icon, true);
         Ok("done");
 

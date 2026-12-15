@@ -1,26 +1,24 @@
-// Renders the Dual logo (solid circle + outlined circle on a white rounded square)
+// Renders the Dual logo (solid circle + outlined circle on transparency)
 // into build/dual.ico (16-256 px) and build/icon.png (512 px). No dependencies.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 // Logo geometry in a 32x32 box (same as public/icon.svg).
-const RECT_R = 7;
-const A = { x: 11, y: 16, r: 7.5 };          // solid circle
-const B = { x: 20.5, y: 16, r: 6.75, w: 1.5 }; // outlined circle (stroke centered on r)
+const A = { x: 10.5, y: 16 };
+const B = { x: 21.5, y: 16 };
+const RADIUS = 8.5;
+const RING = 1.75;
+const HALO = 1;
 const INK = [23, 23, 23];
 const PAPER = [255, 255, 255];
 
-function inRoundRect(x, y) {
-  const cx = Math.min(Math.max(x, RECT_R), 32 - RECT_R);
-  const cy = Math.min(Math.max(y, RECT_R), 32 - RECT_R);
-  return (x - cx) ** 2 + (y - cy) ** 2 <= RECT_R ** 2;
-}
 function sample(x, y) {
-  if (!inRoundRect(x, y)) return null;
   const db = Math.hypot(x - B.x, y - B.y);
-  if (db <= B.r + B.w / 2) return db >= B.r - B.w / 2 ? INK : PAPER; // circle B is on top
-  if (Math.hypot(x - A.x, y - A.y) <= A.r) return INK;
-  return PAPER;
+  if (db <= RADIUS) return db >= RADIUS - RING ? INK : PAPER;
+  const da = Math.hypot(x - A.x, y - A.y);
+  if (da <= RADIUS) return INK;
+  // Keep the white edge outside the combined silhouette.
+  return Math.min(da, db) <= RADIUS + HALO ? PAPER : null;
 }
 
 function render(size) {
