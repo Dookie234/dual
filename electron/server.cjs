@@ -232,7 +232,8 @@ function watchLifetime() {
     if (!NO_OPEN) {
       if (HANDOFF && port === HANDOFF.port) {
         // the window from before the update reconnects by itself; open one only if it doesn't
-        setTimeout(() => { if (clients.size === 0) openWindow(appUrl); else startIconHelper(); }, 15000);
+        startIconHelper(); // it waits for the window by itself
+        setTimeout(() => { if (clients.size === 0) openWindow(appUrl); }, 15000);
       } else openWindow(appUrl);
     }
     watchLifetime();
