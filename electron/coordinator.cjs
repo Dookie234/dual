@@ -191,6 +191,44 @@ class Coordinator {
     return list;
   }
 
+  // ------------------------------------------------------------ UI design playbook
+  playbookDir() {
+    const d = this.settings.uiPlaybook;
+    return d && fs.existsSync(path.join(d, 'README.md')) ? d : null;
+  }
+
+  playbookText() {
+    const d = this.playbookDir();
+    if (!d) return '';
+    const p = (f) => path.join(d, f);
+    return [
+      `UI design playbook: a UI/GUI design playbook is at ${d} (wherever its guides say "ui/", they mean this folder).`,
+      `Whenever the user asks for anything involving UI or GUI design, first read ${p('README.md')}, then always normal-ui.md, motion-ui.md, assets-ui.md and agent-workflow.md, plus only the screen guides its routing table lists for this request (shop, rebirth, inventory/pets, egg hatching, HUD, upgrades, quests, menus, settings, popups/dialogs, feedback/notifications); for Roblox work also roblox-components.md. Do not read the guides for unrelated tasks. Use them when planning, implementing and reviewing.`,
+      'Critical UI rules: never make generic UI just because it is quicker. Keep layout, backdrop, foreground subject, and text/action layers independent. When a product, pet, egg, weapon or similar item is hovered, animate only the isolated foreground subject (subtle lift/scale, easing, highlight, independently animated shadow); the card, background image, text, price, buttons, hitbox and neighbours stay still. If the artwork is one flattened image, ask for separated foreground/background assets or use a static highlight. Keep motion restrained and interruptible, with a reduced-motion mode. Match the existing game\'s identity instead of forcing one theme on every project.',
+      `Roles for UI work: Claude leads visual craftsmanship, hierarchy, artwork and animation; Codex leads implementation quality, architecture, reliability, performance and testing. Both review design and engineering. Exchange proposals, agree on ownership and review each other right here in this Dual conversation (this is what the guides call "the Dual bridge"; do not use bridge tools). Do not rubber-stamp: name concrete problems and fix them.`,
+      `Before calling any UI done, go through ${p('ui-qa.md')} and report what was actually checked. Never claim to have inspected, tested or implemented something you did not. If a guide file is missing, say so.`,
+    ].join(' ');
+  }
+
+  /** Copies a playbook folder (the one with README.md, or its parent containing ui/) into Dual's data folder and turns it on. */
+  importPlaybook(src) {
+    if (!src) return this.settings;
+    let from = src;
+    if (!fs.existsSync(path.join(from, 'README.md')) && fs.existsSync(path.join(from, 'ui', 'README.md'))) from = path.join(from, 'ui');
+    if (!fs.existsSync(path.join(from, 'README.md'))) throw new Error('That folder has no README.md (pick the ui folder of the playbook).');
+    const dest = path.join(this.store.dir, 'ui-playbook');
+    if (path.resolve(from) !== path.resolve(dest)) {
+      fs.rmSync(dest, { recursive: true, force: true });
+      fs.mkdirSync(dest, { recursive: true });
+      for (const f of fs.readdirSync(from)) if (/\.md$/i.test(f) && fs.statSync(path.join(from, f)).isFile()) fs.copyFileSync(path.join(from, f), path.join(dest, f));
+    }
+    return this.setSettings({ uiPlaybook: dest });
+  }
+  playbookInfo() {
+    const d = this.playbookDir();
+    return d ? { dir: d, files: fs.readdirSync(d).filter((f) => /\.md$/i.test(f)) } : null;
+  }
+
   /** Saves a pasted/dropped image (data: URL) and returns its file path. */
   saveImage(dataUrl) {
     const m = /^data:image\/(png|jpeg|jpg|gif|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
@@ -372,6 +410,8 @@ class Coordinator {
     const files = unseen.flatMap((m) => m.attachments || []);
     const images = files.filter(isImage);
     const addDirs = [...new Set(files.filter((f) => !isImage(f)).map((f) => path.dirname(f)))];
+    const pb = this.playbookDir();
+    if (pb) addDirs.push(pb); // so Claude may read the guides outside the workspace
     const handle = this.startProvider(s, agent, msg, {
       prompt, images, cwd, sessionId: a.sessionId, permission: s.permission || this.settings.permission,
       systemPrompt: this.intro(s, agent), addDirs, key: s.id,
@@ -474,6 +514,7 @@ class Coordinator {
       'Be concise, build on what was already said instead of repeating it, and address the other agent directly when useful.',
       `Working directory: ${s.cwd}. ${perm}`,
       extra ? `Additional instructions from the user: ${extra}` : '',
+      this.playbookText(),
     ].filter(Boolean).join(' ');
   }
 

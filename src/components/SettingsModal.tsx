@@ -65,6 +65,31 @@ function Connections() {
   );
 }
 
+function PlaybookField() {
+  const [info, setInfo] = useState<{ dir: string; files: string[] } | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const reload = () => window.dual.playbook().then(setInfo).catch(() => setInfo(null));
+  useEffect(() => { reload(); }, []);
+  const apply = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    try { const r = await fn(); if (r && typeof r === 'object' && 'appName' in r) useStore.setState({ settings: r as never }); await reload(); }
+    catch (e) { useStore.getState().toast('error', (e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Field col label="UI design playbook" hint="A folder of UI guides (README.md + guides). When on, both agents are told to read the relevant guides whenever you ask for UI work, and follow its rules and roles.">
+      <div className="playbook">
+        <span className={`playbook-state${info ? ' on' : ''}`}>{info === undefined ? 'Checking…' : info ? `On · ${info.files.length} guides` : 'Off'}</span>
+        {info && <span className="playbook-dir mono" title={info.dir}>{info.dir}</span>}
+        <span className="grow" />
+        {info && <button className="btn secondary press" disabled={busy} onClick={() => window.dual.openPath(info.dir)}>Open</button>}
+        <button className="btn secondary press" disabled={busy} onClick={() => apply(() => window.dual.importPlaybook())}>{info ? 'Replace…' : 'Choose folder…'}</button>
+        {info && <button className="btn secondary press" disabled={busy} onClick={() => apply(() => window.dual.clearPlaybook())}>Turn off</button>}
+      </div>
+    </Field>
+  );
+}
+
 export function SettingsModal() {
   const open = useStore((s) => s.ui.settingsOpen);
   const tab = useStore((s) => s.ui.settingsTab);
@@ -95,6 +120,7 @@ export function SettingsModal() {
         <>
           <h3>Agents</h3>
           <p className="hint" style={{ marginTop: -6, marginBottom: 14 }}>Pick models and effort from the model button next to Permissions in the chat box, or with /model and /effort.</p>
+          <PlaybookField />
           <Field col label="Instructions for Claude" hint="Added to Claude's system prompt in every session.">
             <LazyTextarea value={st.instructions.claude} placeholder="e.g. Prefer TypeScript. Keep answers short." onSave={(v) => set({ instructions: { ...st.instructions, claude: v } })} />
           </Field>

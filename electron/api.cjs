@@ -33,6 +33,9 @@ function createApi(coord, host) {
     refreshLimits: (which) => coord.refreshLimits(which),
     connections,
     pickFiles: () => host.pickFiles(),
+    playbook: () => coord.playbookInfo(),
+    importPlaybook: async () => { const p = await host.pickFolder(); return p ? coord.importPlaybook(p) : null; },
+    clearPlaybook: () => coord.setSettings({ uiPlaybook: '' }),
     pickFolder: async (id) => {
       const p = await host.pickFolder();
       if (p && id) coord.update(id, { cwd: p });

@@ -1,7 +1,7 @@
 {
   "name": "dual",
   "productName": "Dual",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Watch Claude and Codex work together.",
   "main": "electron/main.cjs",
   "private": true,

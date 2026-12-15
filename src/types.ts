@@ -89,6 +89,7 @@ export interface Settings {
   builder: AgentId;
   maxTurns: number;
   goalMaxTurns: number;
+  uiPlaybook: string;
   stopOnFinal: boolean;
   permission: Permission;
   maxCostUsd: number;
@@ -131,6 +132,9 @@ export interface DualApi {
   limits(): Promise<Limits>;
   saveImage(dataUrl: string): Promise<string>;
   codexModels(): Promise<CodexModel[]>;
+  playbook(): Promise<{ dir: string; files: string[] } | null>;
+  importPlaybook(): Promise<Settings | null>;
+  clearPlaybook(): Promise<Settings>;
   refreshLimits(which?: 'all' | AgentId): Promise<Limits>;
   pickFiles(): Promise<string[]>;
   pickFolder(id?: string): Promise<string | null>;
