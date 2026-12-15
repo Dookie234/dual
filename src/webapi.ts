@@ -25,10 +25,20 @@ export function installWebApi() {
   };
 
   const listeners = new Set<(ev: DualEvent) => void>();
+  // tell the server when the window is really closing (sleep or a dropped connection is not a close)
+  window.addEventListener('pagehide', () => { try { navigator.sendBeacon(`/api/bye?t=${encodeURIComponent(token)}`); } catch { /* ignore */ } });
+  let downSince = 0;
+  const setDown = (down: boolean) => {
+    if (down && !downSince) downSince = Date.now();
+    if (!down) downSince = 0;
+    const lost = down && Date.now() - downSince > 4000;
+    listeners.forEach((l) => l({ type: 'connection', ok: !lost }));
+  };
   const connect = () => {
     const es = new EventSource(`/api/events?t=${encodeURIComponent(token)}`);
+    es.onopen = () => setDown(false);
     es.onmessage = (m) => { const ev = JSON.parse(m.data) as DualEvent; listeners.forEach((l) => l(ev)); };
-    es.onerror = () => { es.close(); setTimeout(connect, 1500); };
+    es.onerror = () => { es.close(); setDown(true); setTimeout(connect, 1500); };
   };
   connect();
 

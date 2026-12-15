@@ -12,6 +12,7 @@ interface State {
   messages: Record<string, Message[]>;
   toasts: Toast[];
   limits: Limits;
+  offline: boolean;
   ui: { sidebar: boolean; activity: boolean; settingsOpen: boolean; settingsTab: string; search: string; dark: boolean };
   draft: string;
 
@@ -38,6 +39,7 @@ export const useStore = create<State>((set, get) => ({
   messages: {},
   toasts: [],
   limits: {},
+  offline: false,
   ui: { sidebar: wide() >= 900, activity: wide() >= 1200, settingsOpen: false, settingsTab: 'appearance', search: '', dark: false },
   draft: '',
 
@@ -67,6 +69,10 @@ export const useStore = create<State>((set, get) => ({
       }); break;
       case 'toast': get().toast(ev.level, ev.text); break;
       case 'limits': set({ limits: ev.limits }); break;
+      case 'connection':
+        if (ev.ok && get().offline) { set({ offline: false }); get().init().catch(() => {}); const id = get().activeId; if (id) get().open(id).catch(() => {}); }
+        else if (!ev.ok && !get().offline) set({ offline: true });
+        break;
       case 'system-theme':
         if (get().settings?.theme === 'system') set((s) => ({ ui: { ...s.ui, dark: ev.dark } }));
         break;

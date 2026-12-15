@@ -666,3 +666,9 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 .msg-tag { white-space: nowrap; }
 .parallel-row .msg-head { flex-wrap: nowrap; min-width: 0; }
 .parallel-row .msg-head .model { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.offline { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); }
+.offline-card { width: min(420px, calc(100vw - 32px)); padding: 28px; border-radius: var(--r-lg, 16px); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-float); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+:root[data-theme='dark'] .offline-card { background: var(--surface-elev); }
+.offline-card h2 { font-size: 17px; font-weight: 600; margin: 0; }
+.offline-card p { font-size: 13.5px; color: var(--text-2); line-height: 1.5; margin: 0 0 6px; }
+.offline-spin { width: 20px; height: 20px; color: var(--text-3); animation: spin 1s linear infinite; }

@@ -66,6 +66,7 @@ const server = http.createServer(async (req, res) => {
     if (!api) { res.writeHead(503); return res.end(); }
     const tok = req.headers['x-dual-token'] || url.searchParams.get('t');
     if (tok !== TOKEN) { res.writeHead(401); return res.end(); }
+    if (url.pathname === '/api/bye') { lastBye = Date.now(); res.writeHead(204); return res.end(); } // window is really closing
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(': ok\n\n');
@@ -155,11 +156,22 @@ async function reuseRunning() {
 // Quit when every Dual window has been closed (no live event streams for a while).
 let everConnected = false;
 let idleTimer = null;
+let lastBye = 0;
+const CLOSED_GRACE = 8000;             // window closed on purpose: stop soon
+const LOST_GRACE = 30 * 60 * 1000;     // connection just dropped (sleep, network, frozen window): wait for it to come back
 function watchLifetime() {
-  if (NO_OPEN) return;
+  if (NO_OPEN && !process.env.DUAL_WATCH) return; // DUAL_WATCH=1: test the lifetime rules without opening a window
+  let lastTick = Date.now();
+  let goneSince = 0;
   setInterval(() => {
-    if (clients.size > 0) { everConnected = true; clearTimeout(idleTimer); idleTimer = null; return; }
-    if (!idleTimer) idleTimer = setTimeout(() => { if (clients.size === 0) { console.log('All windows closed, stopping Dual.'); shutdown(); } }, everConnected ? 8000 : 90000);
+    const now = Date.now();
+    const slept = now - lastTick > 15000; // the PC was asleep: timers were frozen, don't count that time
+    lastTick = now;
+    if (clients.size > 0) { everConnected = true; goneSince = 0; return; }
+    if (!goneSince || slept) goneSince = now;
+    const closedOnPurpose = lastBye && lastBye >= goneSince - 10000; // goodbye arrives just before the connection closes
+    const grace = !everConnected ? 90000 : closedOnPurpose ? CLOSED_GRACE : LOST_GRACE;
+    if (now - goneSince > grace && !(coord && coord.runs.size && !closedOnPurpose)) { console.log('All windows closed, stopping Dual.'); shutdown(); }
   }, 1000);
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { PanelLeft, PanelRight, Settings as SettingsIcon } from 'lucide-react';
+import { PanelLeft, PanelRight, Settings as SettingsIcon , Loader2 } from 'lucide-react';
 import { useStore } from './store';
 import { Sidebar } from './components/Sidebar';
 import { Conversation } from './components/Conversation';
@@ -15,6 +15,7 @@ function useWidth() {
 }
 
 export default function App() {
+  const offline = useStore((s) => s.offline);
   const ready = useStore((s) => s.ready);
   const settings = useStore((s) => s.settings);
   const ui = useStore((s) => s.ui);
@@ -117,6 +118,16 @@ export default function App() {
         </div>
         <SettingsModal />
         <Toasts />
+        {offline && (
+          <div className="offline" role="alertdialog" aria-labelledby="offline-t">
+            <div className="offline-card">
+              <Loader2 className="offline-spin" />
+              <h2 id="offline-t">Can't reach Dual</h2>
+              <p>Trying to reconnect… If Dual was closed (for example while the PC slept), close this window and open <b>Dual</b> again from the Start menu. Your chats are saved.</p>
+              <button className="btn primary press" onClick={() => window.close()}>Close this window</button>
+            </div>
+          </div>
+        )}
       </div>
     </MotionConfig>
   );

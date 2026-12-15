@@ -112,7 +112,8 @@ export type DualEvent =
   | { type: 'message'; sessionId: string; message: Message }
   | { type: 'toast'; level: 'info' | 'warning' | 'error' | 'success'; text: string }
   | { type: 'system-theme'; dark: boolean }
-  | { type: 'limits'; limits: Limits };
+  | { type: 'limits'; limits: Limits }
+  | { type: 'connection'; ok: boolean };
 
 export interface DualApi {
   init(): Promise<{ sessions: SessionSummary[]; settings: Settings; platform: string; version: string }>;
