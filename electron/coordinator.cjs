@@ -194,7 +194,10 @@ class Coordinator {
   // ------------------------------------------------------------ UI design playbook
   playbookDir() {
     const d = this.settings.uiPlaybook;
-    return d && fs.existsSync(path.join(d, 'README.md')) ? d : null;
+    if (d === 'off') return null;
+    if (d && fs.existsSync(path.join(d, 'README.md'))) return d;
+    const builtin = path.join(__dirname, '..', 'ui-playbook'); // ships with Dual
+    return fs.existsSync(path.join(builtin, 'README.md')) ? builtin : null;
   }
 
   playbookText() {
@@ -226,7 +229,8 @@ class Coordinator {
   }
   playbookInfo() {
     const d = this.playbookDir();
-    return d ? { dir: d, files: fs.readdirSync(d).filter((f) => /\.md$/i.test(f)) } : null;
+    const builtin = path.resolve(path.join(__dirname, '..', 'ui-playbook'));
+    return d ? { dir: d, files: fs.readdirSync(d).filter((f) => /\.md$/i.test(f)), builtin: path.resolve(d) === builtin } : null;
   }
 
   /** Saves a pasted/dropped image (data: URL) and returns its file path. */

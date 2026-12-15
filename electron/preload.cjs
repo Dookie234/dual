@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('dual', {
   playbook: call('playbook'),
   importPlaybook: call('importPlaybook'),
   clearPlaybook: call('clearPlaybook'),
+  builtinPlaybook: call('builtinPlaybook'),
   codexModels: call('codexModels'),
   refreshLimits: call('refreshLimits'),
   connections: call('connections'),

@@ -45,7 +45,7 @@ export function installWebApi() {
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   mq.addEventListener('change', () => listeners.forEach((l) => l({ type: 'system-theme', dark: mq.matches })));
 
-  const names = ['init', 'session', 'create', 'update', 'remove', 'send', 'stop', 'next', 'btw', 'regenerate', 'settings', 'limits', 'saveImage', 'codexModels', 'playbook', 'importPlaybook', 'clearPlaybook', 'refreshLimits', 'connections', 'pickFiles', 'pickFolder', 'openPath'] as const;
+  const names = ['init', 'session', 'create', 'update', 'remove', 'send', 'stop', 'next', 'btw', 'regenerate', 'settings', 'limits', 'saveImage', 'codexModels', 'playbook', 'importPlaybook', 'clearPlaybook', 'builtinPlaybook', 'refreshLimits', 'connections', 'pickFiles', 'pickFolder', 'openPath'] as const;
   const api = Object.fromEntries(names.map((n) => [n, call(n)])) as unknown as DualApi;
   api.theme = async (mode) => (mode === 'dark' ? true : mode === 'light' ? false : mq.matches);
   api.onEvent = (cb) => { listeners.add(cb); return () => listeners.delete(cb); };

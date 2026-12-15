@@ -66,7 +66,7 @@ function Connections() {
 }
 
 function PlaybookField() {
-  const [info, setInfo] = useState<{ dir: string; files: string[] } | null | undefined>(undefined);
+  const [info, setInfo] = useState<{ dir: string; files: string[]; builtin: boolean } | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const reload = () => window.dual.playbook().then(setInfo).catch(() => setInfo(null));
   useEffect(() => { reload(); }, []);
@@ -77,13 +77,14 @@ function PlaybookField() {
     finally { setBusy(false); }
   };
   return (
-    <Field col label="UI design playbook" hint="A folder of UI guides (README.md + guides). When on, both agents are told to read the relevant guides whenever you ask for UI work, and follow its rules and roles.">
+    <Field col label="UI design playbook" hint="Dual ships with a UI playbook (18 guides). When on, both agents read the relevant guides whenever you ask for UI work and follow its rules and roles. You can also use your own folder.">
       <div className="playbook">
-        <span className={`playbook-state${info ? ' on' : ''}`}>{info === undefined ? 'Checking…' : info ? `On · ${info.files.length} guides` : 'Off'}</span>
-        {info && <span className="playbook-dir mono" title={info.dir}>{info.dir}</span>}
+        <span className={`playbook-state${info ? ' on' : ''}`}>{info === undefined ? 'Checking…' : info ? `On · ${info.builtin ? 'built-in, ' : ''}${info.files.length} guides` : 'Off'}</span>
+        {info && !info.builtin && <span className="playbook-dir mono" title={info.dir}>{info.dir}</span>}
         <span className="grow" />
         {info && <button className="btn secondary press" disabled={busy} onClick={() => window.dual.openPath(info.dir)}>Open</button>}
-        <button className="btn secondary press" disabled={busy} onClick={() => apply(() => window.dual.importPlaybook())}>{info ? 'Replace…' : 'Choose folder…'}</button>
+        <button className="btn secondary press" disabled={busy} onClick={() => apply(() => window.dual.importPlaybook())}>{info ? 'Use my own…' : 'Choose folder…'}</button>
+        {(!info || !info.builtin) && <button className="btn secondary press" disabled={busy} onClick={() => apply(() => window.dual.builtinPlaybook())}>{info ? 'Use built-in' : 'Turn on (built-in)'}</button>}
         {info && <button className="btn secondary press" disabled={busy} onClick={() => apply(() => window.dual.clearPlaybook())}>Turn off</button>}
       </div>
     </Field>

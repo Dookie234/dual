@@ -132,9 +132,10 @@ export interface DualApi {
   limits(): Promise<Limits>;
   saveImage(dataUrl: string): Promise<string>;
   codexModels(): Promise<CodexModel[]>;
-  playbook(): Promise<{ dir: string; files: string[] } | null>;
+  playbook(): Promise<{ dir: string; files: string[]; builtin: boolean } | null>;
   importPlaybook(): Promise<Settings | null>;
   clearPlaybook(): Promise<Settings>;
+  builtinPlaybook(): Promise<Settings>;
   refreshLimits(which?: 'all' | AgentId): Promise<Limits>;
   pickFiles(): Promise<string[]>;
   pickFolder(id?: string): Promise<string | null>;

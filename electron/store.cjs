@@ -22,7 +22,7 @@ const DEFAULT_SETTINGS = {
   maxCostUsd: 0,              // 0 = no limit (Claude reports cost; Codex does not)
   contextChars: 12000,        // max characters of other messages passed per turn
   workspaceRoot: '',          // default parent folder for new session workspaces
-  uiPlaybook: '',             // folder with a UI design playbook (README.md + guides); '' = off
+  uiPlaybook: '',             // '' = built-in UI playbook (ui-playbook/ next to the app), 'off', or a custom folder
 };
 
 class Store {

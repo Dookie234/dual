@@ -16,6 +16,7 @@ try {
   New-Item -ItemType Directory -Force "$stage\electron", "$stage\build" | Out-Null
   foreach ($f in 'server', 'api', 'coordinator', 'store', 'providers', 'proc') { Copy-Item "electron\$f.cjs" "$stage\electron\" }
   Copy-Item -Recurse dist "$stage\dist"
+  Copy-Item -Recurse ui-playbook "$stage\ui-playbook"
   Copy-Item build\dual.ico "$stage\build\"
   Copy-Item package.json, README.md $stage
 
