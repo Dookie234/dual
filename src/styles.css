@@ -581,3 +581,14 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 .limit-row .rs { color: var(--text-3); font-size: 11.5px; min-width: 92px; text-align: right; }
 .usage { position: relative; }
 .usage-refresh { position: absolute; right: 6px; top: 7px; margin: 0; }
+
+/* images */
+.attachment.img { height: 64px; width: 64px; padding: 0; position: relative; overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); }
+.attachment.img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.attachment.img button { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.6); color: #fff; width: 18px; height: 18px; border-radius: 999px; }
+.attachment.img button:hover { background: rgba(0,0,0,0.8); color: #fff; }
+.composer.dragging { border-color: var(--text); box-shadow: 0 0 0 3px var(--surface-active); }
+.msg-files { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.msg-img { display: block; padding: 0; border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); max-width: 320px; }
+.msg-img img { display: block; max-width: 320px; max-height: 240px; object-fit: contain; }
+.msg-img:hover { border-color: var(--border-strong); }

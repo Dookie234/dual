@@ -111,6 +111,7 @@ export interface DualApi {
   settings(patch: Partial<Settings>): Promise<Settings>;
   connections(): Promise<Record<AgentId, ConnectionInfo>>;
   limits(): Promise<Limits>;
+  saveImage(dataUrl: string): Promise<string>;
   refreshLimits(which?: 'all' | AgentId): Promise<Limits>;
   pickFiles(): Promise<string[]>;
   pickFolder(id?: string): Promise<string | null>;

@@ -30,6 +30,10 @@ const limitListeners = new Set();
 function onLimits(cb) { limitListeners.add(cb); return () => limitListeners.delete(cb); }
 function publishLimits(ev) { for (const l of limitListeners) { try { l(ev); } catch {} } }
 
+const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+const isImage = (p) => !!IMAGE_TYPES[path.extname(p).toLowerCase()];
+function existingImages(list) { return (list || []).filter((p) => isImage(p) && fs.existsSync(p)).slice(0, 8); }
+
 function clip(s, n = 4000) {
   s = s == null ? '' : String(s);
   return s.length > n ? s.slice(0, n) + `\n… (${s.length - n} more characters)` : s;
@@ -176,7 +180,11 @@ class ClaudeSession {
     let resolve;
     const promise = new Promise((r) => (resolve = r));
     this.current = { parser, onEvent, resolve, cancelled: false };
-    this.proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: opts.prompt } }) + '\n');
+    const imgs = existingImages(opts.images);
+    const content = imgs.length
+      ? [...imgs.map((p) => ({ type: 'image', source: { type: 'base64', media_type: IMAGE_TYPES[path.extname(p).toLowerCase()], data: fs.readFileSync(p).toString('base64') } })), { type: 'text', text: opts.prompt }]
+      : opts.prompt;
+    this.proc.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n');
     return {
       promise,
       cancel: () => {
@@ -388,7 +396,8 @@ class CodexServer {
         this.threads.set(th.threadId, handler);
         onEvent({ kind: 'session', sessionId: opts.fork ? null : th.threadId, model: th.model });
         if (st.cancelled) return finish();
-        const r = await this.request('turn/start', { threadId: th.threadId, input: [{ type: 'text', text: opts.prompt }] });
+        const input = [...existingImages(opts.images).map((p) => ({ type: 'localImage', path: p })), { type: 'text', text: opts.prompt }];
+        const r = await this.request('turn/start', { threadId: th.threadId, input });
         st.turnId = st.turnId || r?.turn?.id;
         if (st.cancelled) this.interrupt(st);
       } catch (e) { st.isError = true; finish({ stderr: e.message }); }
@@ -420,6 +429,7 @@ function codexExec(opts, onEvent) {
   const args = ['exec', '--json', '--skip-git-repo-check', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${PERMS.codex[opts.permission] || 'read-only'}"`];
   if (opts.model) args.push('-m', opts.model);
   if (opts.cwd) args.push('-C', opts.cwd);
+  for (const img of existingImages(opts.images)) args.push('-i', img);
   if (opts.sessionId) args.push(opts.fork ? 'fork' : 'resume', opts.sessionId, '-'); else args.push('-');
   const prompt = !opts.sessionId && opts.systemPrompt ? `${opts.systemPrompt}\n\n${opts.prompt}` : opts.prompt;
   const model = opts.model || codexConfiguredModel();
@@ -487,4 +497,4 @@ function readClaudeLimits() {
 function closeSession(key) { const s = claudeSessions.get(key); if (s) { s.close(); claudeSessions.delete(key); } }
 function shutdownAll() { for (const s of claudeSessions.values()) s.close(); claudeSessions.clear(); codexServer.close(); }
 
-module.exports = { runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession, shutdownAll, codexConfiguredModel, setCodexFallback: (v) => (codexFastPathBroken = v) };
+module.exports = { isImage, runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession, shutdownAll, codexConfiguredModel, setCodexFallback: (v) => (codexFastPathBroken = v) };

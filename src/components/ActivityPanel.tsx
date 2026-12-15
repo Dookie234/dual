@@ -4,7 +4,7 @@ import { useStore } from '../store';
 import type { AgentId, AgentStateName, Message } from '../types';
 import { AGENT_NAME, MODE_LABEL } from '../types';
 import { AgentMark, AnimatedNumber, EASE, fmtDuration } from './ui';
-import { Ring, resetIn } from './Usage';
+import { Ring, leftPct, resetIn } from './Usage';
 
 const STATE_LABEL: Record<AgentStateName, string> = {
   idle: 'Idle', waiting: 'Waiting', generating: 'Generating', reviewing: 'Reviewing', completed: 'Completed', failed: 'Connection failed',
@@ -75,10 +75,10 @@ export function ActivityPanel({ overlay }: { overlay: boolean }) {
               {([['fiveHour', '5-hour limit'], ['weekly', 'Weekly limit']] as const).map(([k, nm]) => {
                 const w = limits[a]?.[k];
                 return (
-                  <div className="limit-row" key={k} title={w ? `${w.pct}% used · ${resetIn(w.resetsAt)}` : 'Updates after this agent answers'}>
+                  <div className="limit-row" key={k} title={w ? `${leftPct(w)}% left · ${resetIn(w.resetsAt)}` : 'Updates after this agent answers'}>
                     <span className="nm">{nm}</span>
                     <Ring w={w} size={14} label={nm} />
-                    <span className="v">{w ? `${w.pct}%` : '—'}</span>
+                    <span className="v">{w ? `${leftPct(w)}% left` : '—'}</span>
                     <span className="rs">{w ? resetIn(w.resetsAt) : ''}</span>
                   </div>
                 );

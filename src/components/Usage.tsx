@@ -17,14 +17,18 @@ export function resetIn(t: number | null) {
   return `resets in ${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-function level(p: number) { return p >= 90 ? 'crit' : p >= 75 ? 'high' : ''; }
+/** Shown as what's LEFT (100% = fresh). */
+const left = (w: LimitWindow) => Math.max(0, Math.min(100, 100 - w.pct));
+function level(l: number) { return l <= 10 ? 'crit' : l <= 25 ? 'high' : ''; }
 
 /** Small progress ring for a usage window. */
+export function leftPct(w: LimitWindow) { return left(w); }
+
 export function Ring({ w, size = 18, label }: { w: LimitWindow | null | undefined; size?: number; label: string }) {
   const stroke = 2.5;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
-  const pct = w ? Math.max(0, Math.min(100, w.pct)) : 0;
+  const pct = w ? left(w) : 0;
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={`ring ${w ? level(pct) : 'unknown'}`} role="img" aria-label={label}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--ring-track)" strokeWidth={stroke} />
@@ -40,11 +44,11 @@ export function Ring({ w, size = 18, label }: { w: LimitWindow | null | undefine
 }
 
 function Window({ w, name }: { w: LimitWindow | null | undefined; name: string }) {
-  const tip = w ? `${name} limit: ${w.pct}% used${w.resetsAt ? ` · ${resetIn(w.resetsAt)}` : ''}` : `${name} limit: not known yet`;
+  const tip = w ? `${name}: ${left(w)}% left${w.resetsAt ? ` · ${resetIn(w.resetsAt)}` : ''}` : `${name}: not known yet`;
   return (
     <span className="usage-win" title={tip}>
       <Ring w={w} label={tip} />
-      <span className={`usage-pct ${w ? level(w.pct) : ''}`}>{w ? `${w.pct}%` : '—'}</span>
+      <span className={`usage-pct ${w ? level(left(w)) : ''}`}>{w ? `${left(w)}%` : '—'}</span>
     </span>
   );
 }
@@ -55,14 +59,14 @@ export function UsageMeters() {
   const [busy, setBusy] = useState(false);
   const refresh = async () => {
     setBusy(true);
-    try { useStore.setState({ limits: await window.dual.refreshLimits('codex') }); } finally { setBusy(false); }
+    try { useStore.setState({ limits: await window.dual.refreshLimits('all') }); } finally { setBusy(false); }
   };
   return (
     <div className="usage">
       <div className="usage-head">
-        <span>Usage</span>
+        <span>Usage left</span>
         <span className="usage-legend"><span>5h</span><span>week</span></span>
-        <button className="usage-refresh press" title="Refresh Codex usage (free). Claude's updates after each Claude turn." aria-label="Refresh usage" onClick={refresh} disabled={busy}>
+        <button className="usage-refresh press" title="Refresh usage (Claude's check sends one tiny message)" aria-label="Refresh usage" onClick={refresh} disabled={busy}>
           <RefreshCw style={busy ? { animation: 'spin 0.9s linear infinite' } : undefined} />
         </button>
       </div>

@@ -16,7 +16,7 @@ const { shutdownAll } = require('./providers.cjs');
 const ROOT = path.join(__dirname, '..', 'dist');
 const DATA = process.env.DUAL_DATA_DIR || path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'Dual');
 const TOKEN = process.env.DUAL_TOKEN || crypto.randomBytes(24).toString('hex');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.json': 'application/json', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.json': 'application/json', '.ico': 'image/x-icon' };
 
 const clients = new Set();
 function emit(ev) { const data = `data: ${JSON.stringify(ev)}\n\n`; for (const res of clients) res.write(data); }
@@ -52,7 +52,7 @@ let api = null;
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let b = ''; req.setEncoding('utf8');
-    req.on('data', (c) => { b += c; if (b.length > 5e6) req.destroy(); });
+    req.on('data', (c) => { b += c; if (b.length > 40e6) req.destroy(); });
     req.on('end', () => { try { resolve(b ? JSON.parse(b) : []); } catch (e) { reject(e); } });
   });
 }
@@ -85,6 +85,16 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: e.message }));
     }
+  }
+
+  // pasted images, for thumbnails (token required; only files inside DATA/attachments)
+  if (url.pathname.startsWith('/attachments/')) {
+    if (url.searchParams.get('t') !== TOKEN) { res.writeHead(401); return res.end(); }
+    const dir = path.join(DATA, 'attachments');
+    const f = path.join(dir, path.basename(decodeURIComponent(url.pathname.slice(13))));
+    if (!/\.(png|jpe?g|gif|webp)$/i.test(f) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(f).toLowerCase()], 'Cache-Control': 'private, max-age=86400' });
+    return fs.createReadStream(f).pipe(res);
   }
 
   // static files from dist/

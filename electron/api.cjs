@@ -28,6 +28,7 @@ function createApi(coord, host) {
     regenerate: (id, mid) => coord.regenerate(id, mid),
     settings: (patch) => coord.setSettings(patch),
     limits: () => coord.limits,
+    saveImage: (dataUrl) => coord.saveImage(dataUrl),
     refreshLimits: (which) => coord.refreshLimits(which),
     connections,
     pickFiles: () => host.pickFiles(),

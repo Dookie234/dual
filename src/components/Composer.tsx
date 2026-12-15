@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, Lock, Paperclip, PencilLine, ShieldAlert, Square, X, Loader2 } from 'lucide-react';
 import { useStore } from '../store';
+import { IMAGE_RE, imageUrl } from '../webapi';
 import type { AgentId, Mode, Permission, Target } from '../types';
 import { AGENT_NAME, MODE_HINT, MODE_LABEL } from '../types';
 import { AgentMark, IconSwap, Logo, MenuItem, Popover } from './ui';
@@ -38,6 +39,33 @@ export function Composer({ centered = false }: { centered?: boolean }) {
   const setDraft = useStore((s) => s.setDraft);
   const toast = useStore((s) => s.toast);
   const [attachments, setAttachments] = useState<string[]>([]);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [dragging, setDragging] = useState(false);
+
+  /** Pasted or dropped images: saved by Dual, then attached (both agents see the actual image). */
+  const addImages = async (files: File[]) => {
+    const imgs = files.filter((f) => f.type.startsWith('image/'));
+    if (!imgs.length) return false;
+    for (const f of imgs) {
+      if (f.size > 20 * 1024 * 1024) { toast('error', `${f.name || 'Image'} is larger than 20 MB.`); continue; }
+      try {
+        const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+        const file = await window.dual.saveImage(dataUrl);
+        setPreviews((p) => ({ ...p, [file]: dataUrl }));
+        setAttachments((a) => [...new Set([...a, file])]);
+      } catch (e) { toast('error', (e as Error).message); }
+    }
+    return true;
+  };
+  const onPaste = (e: React.ClipboardEvent) => {
+    const files = [...e.clipboardData.files];
+    if (files.some((f) => f.type.startsWith('image/'))) { e.preventDefault(); addImages(files); }
+  };
+  const onDrop = (e: React.DragEvent) => {
+    setDragging(false);
+    const files = [...e.dataTransfer.files];
+    if (files.length) { e.preventDefault(); if (!files.some((f) => f.type.startsWith('image/'))) toast('info', 'Drop images here, or use the paperclip to attach other files.'); else addImages(files); }
+  };
   const [menu, setMenu] = useState<null | 'agent' | 'mode' | 'perm'>(null);
   const [stopping, setStopping] = useState(false);
   const [hl, setHl] = useState(0);
@@ -164,7 +192,10 @@ export function Composer({ centered = false }: { centered?: boolean }) {
 
   return (
     <div className={centered ? 'composer-slot' : ''}>
-      <div className="composer" ref={boxRef}>
+      <div className={`composer${dragging ? ' dragging' : ''}`} ref={boxRef}
+        onDragOver={(e) => { if ([...e.dataTransfer.items].some((i) => i.kind === 'file')) { e.preventDefault(); setDragging(true); } }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+        onDrop={onDrop}>
         {suggestions.length > 0 && (
           <div className="popover slash-menu" style={{ position: 'absolute', bottom: 'calc(100% + 8px)', left: 0, right: 0 }}>
             <div className="menu-label">Commands</div>
@@ -178,16 +209,24 @@ export function Composer({ centered = false }: { centered?: boolean }) {
         )}
         {attachments.length > 0 && (
           <div className="attachments">
-            {attachments.map((a) => (
-              <span key={a} className="attachment" title={a}>
-                <Paperclip size={12} /><span>{a.split(/[\\/]/).pop()}</span>
-                <button aria-label="Remove attachment" onClick={() => setAttachments(attachments.filter((x) => x !== a))}><X /></button>
-              </span>
-            ))}
+            {attachments.map((a) => {
+              const src = previews[a] || (IMAGE_RE.test(a) ? imageUrl(a) : null);
+              return src ? (
+                <span key={a} className="attachment img" title={a}>
+                  <img src={src} alt="Pasted image" />
+                  <button aria-label="Remove image" onClick={() => setAttachments(attachments.filter((x) => x !== a))}><X /></button>
+                </span>
+              ) : (
+                <span key={a} className="attachment" title={a}>
+                  <Paperclip size={12} /><span>{a.split(/[\\/]/).pop()}</span>
+                  <button aria-label="Remove attachment" onClick={() => setAttachments(attachments.filter((x) => x !== a))}><X /></button>
+                </span>
+              );
+            })}
           </div>
         )}
         <textarea
-          ref={ta} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey}
+          ref={ta} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} onPaste={onPaste}
           placeholder={running ? 'Interrupt and steer, or type /btw for a side question…' : 'Ask or instruct the agents, or type / for commands'}
           aria-label="Message"
         />

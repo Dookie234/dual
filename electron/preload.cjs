@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('dual', {
   regenerate: call('regenerate'),
   settings: call('settings'),
   limits: call('limits'),
+  saveImage: call('saveImage'),
   refreshLimits: call('refreshLimits'),
   connections: call('connections'),
   pickFiles: call('pickFiles'),

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession } = require('./providers.cjs');
+const { isImage, runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession } = require('./providers.cjs');
 
 const NAMES = { claude: 'Claude', codex: 'Codex', user: 'User' };
 const DESC = { claude: "Anthropic's coding agent", codex: "OpenAI's coding agent" };
@@ -30,6 +30,7 @@ class Coordinator {
     this.limits = store.loadLimits();
     onLimits((l) => this.setLimits(l));
     setTimeout(() => this.refreshLimits('codex'), 400); // free read; also warms up the Codex app-server
+    if (!this.limits.claude) setTimeout(() => this.refreshLimits('claude'), 1500); // first run: one tiny message so the rings aren't empty
   }
 
   // ------------------------------------------------------------ usage limits (5-hour / weekly)
@@ -116,8 +117,7 @@ class Coordinator {
     if (permission) s.permission = permission;
     if (starter) s.starter = starter;
     if (s.mode === 'goal' && String(text || '').trim()) { s.goal = String(text).trim(); s.loopTurn = 0; }
-    let body = String(text || '').trim();
-    if (attachments.length) body += `\n\nAttached files:\n${attachments.map((a) => `- ${a}`).join('\n')}`;
+    const body = String(text || '').trim();
     const msg = { id: uid(), role: 'user', text: body, createdAt: Date.now(), status: 'done', attachments, target: s.target, goal: s.mode === 'goal' && s.target === 'both' ? true : undefined };
     s.messages.push(msg);
     if (s.titleAuto && s.messages.filter((m) => m.role === 'user').length === 1) s.title = autoTitle(text);
@@ -176,6 +176,20 @@ class Coordinator {
     const res = await handle.promise.catch((e) => ({ isError: true, stderr: e.message }));
     this.side.get(id).delete(handle);
     this.finishMessage(s, msg, res);
+  }
+
+  /** Saves a pasted/dropped image (data: URL) and returns its file path. */
+  saveImage(dataUrl) {
+    const m = /^data:image\/(png|jpeg|jpg|gif|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+    if (!m) throw new Error('Only PNG, JPEG, GIF or WebP images can be pasted.');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 20 * 1024 * 1024) throw new Error('Image is larger than 20 MB.');
+    const dir = path.join(this.store.dir, 'attachments');
+    fs.mkdirSync(dir, { recursive: true });
+    const d = new Date();
+    const file = path.join(dir, `pasted-${d.toISOString().slice(0, 10)}-${uid().slice(0, 6)}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
+    fs.writeFileSync(file, buf);
+    return file;
   }
 
   // ------------------------------------------------------------ orchestration
@@ -268,9 +282,11 @@ class Coordinator {
     if (s.agentState[agent].state === 'idle') this.setState(s, agent, 'generating', instruction);
     this.emitMessage(s, msg);
 
-    const addDirs = [...new Set(unseen.flatMap((m) => (m.attachments || []).map((f) => path.dirname(f))))];
+    const files = unseen.flatMap((m) => m.attachments || []);
+    const images = files.filter(isImage);
+    const addDirs = [...new Set(files.filter((f) => !isImage(f)).map((f) => path.dirname(f)))];
     const handle = this.startProvider(s, agent, msg, {
-      prompt, cwd, sessionId: a.sessionId, permission: s.permission || this.settings.permission,
+      prompt, images, cwd, sessionId: a.sessionId, permission: s.permission || this.settings.permission,
       systemPrompt: this.intro(s, agent), addDirs, key: s.id,
     });
     if (!handle) return msg;
@@ -366,7 +382,11 @@ class Coordinator {
   }
 
   transcript(s, msgs, budget) {
-    const parts = msgs.map((m) => `[${NAMES[m.role]}${m.status === 'interrupted' ? ' (interrupted)' : ''}]: ${m.text.trim()}`);
+    const parts = msgs.map((m) => {
+      const files = (m.attachments || []).filter((a) => !m.text.includes(a));
+      const att = files.length ? `\n(Attached: ${files.map((f) => (isImage(f) ? `image ${f} (shown to you)` : f)).join(', ')})` : '';
+      return `[${NAMES[m.role]}${m.status === 'interrupted' ? ' (interrupted)' : ''}]: ${m.text.trim()}${att}`;
+    });
     let out = parts.join('\n\n');
     if (out.length > budget) out = '…' + out.slice(out.length - budget);
     return out;

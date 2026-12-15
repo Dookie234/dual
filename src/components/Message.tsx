@@ -1,8 +1,9 @@
 import { memo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Flag, ChevronRight, CircleSlash, FileText, Info, ListChecks, RotateCcw, Search, SquareTerminal, Wrench, FileSearch, MessageCircleQuestion } from 'lucide-react';
+import { Check, Flag, Paperclip, ChevronRight, CircleSlash, FileText, Info, ListChecks, RotateCcw, Search, SquareTerminal, Wrench, FileSearch, MessageCircleQuestion } from 'lucide-react';
 import type { Message as Msg, Step } from '../types';
 import { AGENT_NAME } from '../types';
+import { IMAGE_RE, imageUrl } from '../webapi';
 import { AgentMark, EASE, fmtDuration } from './ui';
 import { CopyButton, Markdown } from './Markdown';
 
@@ -92,7 +93,19 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
           {m.target && m.target !== 'both' && <span className="msg-tag">to {AGENT_NAME[m.target]}</span>}
           <span className="time">{time(m.createdAt)}</span>
         </div>
-        <div className="msg-body"><div className="bubble">{m.text}</div></div>
+        <div className="msg-body">
+          {!!m.attachments?.length && (
+            <div className="msg-files">
+              {m.attachments.map((a) => {
+                const src = IMAGE_RE.test(a) ? imageUrl(a) : null;
+                return src
+                  ? <button key={a} className="msg-img press" title="Open image" onClick={() => window.dual.openPath(a)}><img src={src} alt="Attached image" loading="lazy" /></button>
+                  : <span key={a} className="attachment" title={a}><Paperclip size={12} /><span>{a.split(/[\\/]/).pop()}</span></span>;
+              })}
+            </div>
+          )}
+          {m.text && <div className="bubble">{m.text}</div>}
+        </div>
       </motion.div>
     );
   }
