@@ -138,6 +138,17 @@ function openWindow(appUrl) {
   if (!browser) { spawn('cmd.exe', ['/c', 'start', '', appUrl], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return; }
   const profile = path.join(DATA, 'window-profile');
   spawn(browser, [`--app=${appUrl}`, `--user-data-dir=${profile}`, '--window-size=1440,900', '--no-first-run', '--no-default-browser-check'], { detached: true, stdio: 'ignore' }).unref();
+  startIconHelper();
+}
+
+// Edge gives --app windows a blurry 16 px taskbar icon; DualIcon.exe swaps in the sharp one from dual.ico.
+let iconHelper = null;
+function startIconHelper() {
+  if (process.platform !== 'win32' || iconHelper) return;
+  const exe = path.join(__dirname, '..', 'build', 'DualIcon.exe'), ico = path.join(__dirname, '..', 'build', 'dual.ico');
+  if (!fs.existsSync(exe) || !fs.existsSync(ico)) return;
+  let title = 'Dual'; try { title = (coord && coord.settings.appName) || 'Dual'; } catch {}
+  try { iconHelper = spawn(exe, [ico, title, String(process.pid)], { detached: true, stdio: 'ignore', windowsHide: true }); iconHelper.unref(); iconHelper.on('exit', () => { iconHelper = null; }); } catch { iconHelper = null; }
 }
 
 /** If Dual is already running, open a window on it and return true. */

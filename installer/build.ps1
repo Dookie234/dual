@@ -17,7 +17,10 @@ try {
   foreach ($f in 'server', 'api', 'coordinator', 'store', 'providers', 'proc', 'skills') { Copy-Item "electron\$f.cjs" "$stage\electron\" }
   Copy-Item -Recurse dist "$stage\dist"
   Copy-Item -Recurse skills "$stage\skills"
-  Copy-Item build\dual.ico "$stage\build\"
+  # Helper that gives the app window a sharp taskbar icon (Edge only offers 16 px).
+  & $csc /nologo /optimize+ /target:winexe /platform:anycpu /out:"$root\build\DualIcon.exe" /win32icon:"$root\build\dual.ico" "$PSScriptRoot\DualIcon.cs"
+  if ($LASTEXITCODE -ne 0) { throw 'csc DualIcon failed' }
+  Copy-Item build\dual.ico, build\DualIcon.exe "$stage\build\"
   Copy-Item package.json, README.md $stage
 
   New-Item -ItemType Directory -Force $out | Out-Null
