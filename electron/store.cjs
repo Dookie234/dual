@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS = {
   startAgent: 'claude',
   builder: 'codex',
   maxTurns: 4,                // agent turns per user message (automatic modes)
+  goalMaxTurns: 30,           // safety limit for /goal loops
   stopOnFinal: true,
   permission: 'read',         // read | edit | full
   maxCostUsd: 0,              // 0 = no limit (Claude reports cost; Codex does not)
@@ -38,6 +39,9 @@ class Store {
   }
 
   saveSettings(s) { this.atomicWrite(this.settingsFile, JSON.stringify(s, null, 2)); }
+
+  loadLimits() { try { return JSON.parse(fs.readFileSync(path.join(this.dir, 'limits.json'), 'utf8')); } catch { return {}; } }
+  saveLimits(l) { try { this.atomicWrite(path.join(this.dir, 'limits.json'), JSON.stringify(l)); } catch {} }
 
   loadSessions() {
     const out = [];

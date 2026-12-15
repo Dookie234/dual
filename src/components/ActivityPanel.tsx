@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import type { AgentId, AgentStateName, Message } from '../types';
 import { AGENT_NAME, MODE_LABEL } from '../types';
 import { AgentMark, AnimatedNumber, EASE, fmtDuration } from './ui';
+import { Ring, resetIn } from './Usage';
 
 const STATE_LABEL: Record<AgentStateName, string> = {
   idle: 'Idle', waiting: 'Waiting', generating: 'Generating', reviewing: 'Reviewing', completed: 'Completed', failed: 'Connection failed',
@@ -40,6 +41,7 @@ export function ActivityPanel({ overlay }: { overlay: boolean }) {
   const msgs = useStore((s) => (s.activeId ? s.messages[s.activeId] : undefined)) ?? EMPTY;
   const settings = useStore((s) => s.settings)!;
   const setUi = useStore((s) => s.setUi);
+  const limits = useStore((s) => s.limits);
   const visible = msgs.filter((m) => !m.superseded);
 
   return (
@@ -66,10 +68,21 @@ export function ActivityPanel({ overlay }: { overlay: boolean }) {
               <dt>Last response</dt><dd>{fmtDuration(st?.lastDurationMs)}</dd>
               <dt>Tokens in</dt><dd>{st?.inputTokens ? <AnimatedNumber value={st.inputTokens} /> : '—'}</dd>
               <dt>Tokens out</dt><dd>{st?.outputTokens ? <AnimatedNumber value={st.outputTokens} /> : '—'}</dd>
-              <dt>Cost</dt>
-              <dd title={a === 'codex' ? 'Codex CLI does not report cost' : 'Reported by Claude Code'}>
-                {a === 'claude' && st?.costUsd ? <AnimatedNumber value={st.costUsd} format={(n) => `$${n.toFixed(4)}`} /> : '—'}
-              </dd>
+              {a === 'claude' && (<>
+                <dt title="API-equivalent cost reported by Claude Code. On a subscription plan you pay your plan, not this.">Cost (API est.)</dt>
+                <dd>{st?.costUsd ? <AnimatedNumber value={st.costUsd} format={(n) => `$${n.toFixed(4)}`} /> : '—'}</dd>
+              </>)}
+              {([['fiveHour', '5-hour limit'], ['weekly', 'Weekly limit']] as const).map(([k, nm]) => {
+                const w = limits[a]?.[k];
+                return (
+                  <div className="limit-row" key={k} title={w ? `${w.pct}% used · ${resetIn(w.resetsAt)}` : 'Updates after this agent answers'}>
+                    <span className="nm">{nm}</span>
+                    <Ring w={w} size={14} label={nm} />
+                    <span className="v">{w ? `${w.pct}%` : '—'}</span>
+                    <span className="rs">{w ? resetIn(w.resetsAt) : ''}</span>
+                  </div>
+                );
+              })}
               <AnimatePresence initial={false}>
                 {task && (
                   <motion.dd key="task" className="task" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2, ease: EASE }}>

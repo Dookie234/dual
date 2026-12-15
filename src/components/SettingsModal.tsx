@@ -118,7 +118,10 @@ export function SettingsModal() {
           <Field label="Agent turns per message" hint="Hard limit that prevents endless loops. Applies to automatic modes.">
             <LazyInput className="num" type="number" min={1} max={20} value={String(st.maxTurns)} onSave={(v) => set({ maxTurns: Math.min(20, Math.max(1, parseInt(v, 10) || 4)) })} />
           </Field>
-          <Field label="Who starts" hint="First speaker in Collaborate, Debate and Free modes."><Segmented id="start" value={st.startAgent} onChange={(v) => set({ startAgent: v })} options={[{ value: 'claude', label: 'Claude' }, { value: 'codex', label: 'Codex' }]} /></Field>
+          <Field label="Goal mode safety limit" hint="Max turns for /goal before Dual pauses and asks you. Agents stop earlier as soon as both confirm the goal is done.">
+            <LazyInput className="num" type="number" min={2} max={200} value={String(st.goalMaxTurns ?? 30)} onSave={(v) => set({ goalMaxTurns: Math.min(200, Math.max(2, parseInt(v, 10) || 30)) })} />
+          </Field>
+          <Field label="Who starts" hint="Default first speaker for new sessions. You can change it per session from the agent menu."><Segmented id="start" value={st.startAgent} onChange={(v) => set({ startAgent: v })} options={[{ value: 'claude', label: 'Claude' }, { value: 'codex', label: 'Codex' }]} /></Field>
           <Field label="Builder in Build & Review" hint="The other agent reviews."><Segmented id="builder" value={st.builder} onChange={(v) => set({ builder: v })} options={[{ value: 'claude', label: 'Claude' }, { value: 'codex', label: 'Codex' }]} /></Field>
           <Field label="Stop at a final result" hint="In Collaborate mode, stop as soon as an agent marks the work as final."><Switch label="Stop at a final result" on={st.stopOnFinal} onChange={(v) => set({ stopOnFinal: v })} /></Field>
           <Field label="Default permissions" hint="For new sessions. Agents can never edit files unless you allow it.">

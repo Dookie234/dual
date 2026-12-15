@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { runTurn } = require('./providers.cjs');
+const { runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession } = require('./providers.cjs');
 
 const NAMES = { claude: 'Claude', codex: 'Codex', user: 'User' };
 const DESC = { claude: "Anthropic's coding agent", codex: "OpenAI's coding agent" };
@@ -27,6 +27,24 @@ class Coordinator {
       s.agentState = { claude: { state: 'idle', task: '' }, codex: { state: 'idle', task: '' } };
       this.sessions.set(s.id, s);
     }
+    this.limits = store.loadLimits();
+    onLimits((l) => this.setLimits(l));
+    setTimeout(() => this.refreshLimits('codex'), 400); // free read; also warms up the Codex app-server
+  }
+
+  // ------------------------------------------------------------ usage limits (5-hour / weekly)
+  setLimits(l) {
+    if (!l || !l.agent) return;
+    this.limits[l.agent] = { fiveHour: l.fiveHour || this.limits[l.agent]?.fiveHour || null, weekly: l.weekly || this.limits[l.agent]?.weekly || null, updatedAt: Date.now() };
+    this.store.saveLimits(this.limits);
+    this.emit({ type: 'limits', limits: this.limits });
+  }
+  async refreshLimits(which = 'all') {
+    const jobs = [];
+    if (which === 'all' || which === 'codex') jobs.push(readCodexLimits().then((l) => l && this.setLimits(l)));
+    if (which === 'all' || which === 'claude') jobs.push(readClaudeLimits().then((l) => l && this.setLimits(l)));
+    await Promise.all(jobs);
+    return this.limits;
   }
 
   // ------------------------------------------------------------ views
@@ -56,7 +74,7 @@ class Coordinator {
     const now = Date.now();
     const s = {
       id: uid(), title: 'New session', titleAuto: true, pinned: false, createdAt: now, updatedAt: now,
-      cwd: '', mode: this.settings.mode, target: this.settings.target, permission: this.settings.permission,
+      cwd: '', mode: this.settings.mode, target: this.settings.target, permission: this.settings.permission, starter: this.settings.startAgent, goal: '', loopTurn: 0,
       messages: [],
       agents: { claude: { sessionId: null, seen: 0, model: null, stats: emptyStats() }, codex: { sessionId: null, seen: 0, model: null, stats: emptyStats() } },
       agentState: { claude: { state: 'idle', task: '' }, codex: { state: 'idle', task: '' } },
@@ -68,11 +86,11 @@ class Coordinator {
   }
   update(id, patch) {
     const s = this.get(id);
-    for (const k of ['title', 'pinned', 'mode', 'target', 'permission', 'cwd']) if (k in patch) s[k] = patch[k];
+    for (const k of ['title', 'pinned', 'mode', 'target', 'permission', 'cwd', 'starter', 'goal']) if (k in patch) s[k] = patch[k];
     if ('title' in patch) s.titleAuto = false;
     this.store.saveSession(s); this.emitMeta(s); this.emitList();
   }
-  remove(id) { this.stop(id); this.sessions.delete(id); this.store.deleteSession(id); this.emitList(); }
+  remove(id) { this.stop(id); closeSession(id); this.sessions.delete(id); this.store.deleteSession(id); this.emitList(); }
 
   setSettings(patch) {
     this.settings = { ...this.settings, ...patch };
@@ -90,15 +108,17 @@ class Coordinator {
   }
 
   // ------------------------------------------------------------ user actions
-  async send(id, { text, target, mode, attachments = [], permission }) {
+  async send(id, { text, target, mode, attachments = [], permission, starter }) {
     const s = this.get(id);
     if (this.runs.has(id)) await this.stopAndWait(id, 'Interrupted by the user');
     if (target) s.target = target;
     if (mode) s.mode = mode;
     if (permission) s.permission = permission;
+    if (starter) s.starter = starter;
+    if (s.mode === 'goal' && String(text || '').trim()) { s.goal = String(text).trim(); s.loopTurn = 0; }
     let body = String(text || '').trim();
     if (attachments.length) body += `\n\nAttached files:\n${attachments.map((a) => `- ${a}`).join('\n')}`;
-    const msg = { id: uid(), role: 'user', text: body, createdAt: Date.now(), status: 'done', attachments, target: s.target };
+    const msg = { id: uid(), role: 'user', text: body, createdAt: Date.now(), status: 'done', attachments, target: s.target, goal: s.mode === 'goal' && s.target === 'both' ? true : undefined };
     s.messages.push(msg);
     if (s.titleAuto && s.messages.filter((m) => m.role === 'user').length === 1) s.title = autoTitle(text);
     this.ensureCwd(s);
@@ -176,10 +196,12 @@ class Coordinator {
   async loop(s, run, single, singleInstruction) {
     const st = this.settings;
     if (single) { await this.turn(s, run, single, singleInstruction || 'Respond to the latest message(s).'); return; }
-    if (s.mode === 'manual') { this.toast('info', 'Manual mode: choose who responds next.'); return; }
-
-    const a = s.mode === 'build-review' ? st.builder : st.startAgent;
+    const a = s.starter || (s.mode === 'build-review' ? st.builder : st.startAgent);
     const b = other(a);
+    // Manual: the chosen starter answers, then you pick who goes next.
+    if (s.mode === 'manual') { await this.turn(s, run, a, 'Respond to the latest message(s).'); return; }
+    if (s.mode === 'goal') return this.goalLoop(s, run, a, b);
+
     const max = Math.max(1, Math.min(20, Number(st.maxTurns) || 4));
     for (let t = 0; t < max; t++) {
       if (run.cancelled) return;
@@ -195,6 +217,36 @@ class Coordinator {
         if (cost >= st.maxCostUsd) { this.toast('warning', `Stopped: session cost $${cost.toFixed(2)} reached the $${st.maxCostUsd} budget.`); return; }
       }
     }
+  }
+
+  async goalLoop(s, run, a, b) {
+    const st = this.settings;
+    const max = Math.max(1, Math.min(200, Number(st.goalMaxTurns) || 30));
+    const goal = s.goal || [...s.messages].reverse().find((m) => m.role === 'user')?.text || '';
+    let claimed = null;
+    for (let t = 0; t < max; t++) {
+      if (run.cancelled) return;
+      const agent = t % 2 === 0 ? a : b;
+      s.loopTurn = t + 1;
+      const instruction = goalInstruction(goal, agent, t, claimed, max);
+      this.setState(s, agent, claimed ? 'reviewing' : 'generating', instruction);
+      const m = await this.turn(s, run, agent, instruction);
+      if (run.cancelled || !m || m.status !== 'done') return;
+      if (m.goalDone) {
+        if (claimed && claimed !== agent) { this.addNote(s, `Goal complete. Both agents confirmed it after ${t + 1} turns.`, 'success'); return; }
+        claimed = agent;
+      } else claimed = null;
+      if (st.maxCostUsd > 0) {
+        const cost = s.agents.claude.stats.costUsd + s.agents.codex.stats.costUsd;
+        if (cost >= st.maxCostUsd) { this.addNote(s, `Stopped: session cost ${cost.toFixed(2)} reached the ${st.maxCostUsd} budget.`, 'warning'); return; }
+      }
+    }
+    this.addNote(s, `Paused after ${max} turns (the safety limit) without both agents confirming the goal. Send a message to keep going.`, 'warning');
+  }
+
+  addNote(s, text, level = 'info') {
+    const m = { id: uid(), role: 'system', kind: 'note', level, text, createdAt: Date.now(), status: 'done' };
+    s.messages.push(m); this.emitMessage(s, m); this.touch(s);
   }
 
   setState(s, agent, state, task) {
@@ -219,7 +271,7 @@ class Coordinator {
     const addDirs = [...new Set(unseen.flatMap((m) => (m.attachments || []).map((f) => path.dirname(f))))];
     const handle = this.startProvider(s, agent, msg, {
       prompt, cwd, sessionId: a.sessionId, permission: s.permission || this.settings.permission,
-      systemPrompt: agent === 'claude' ? this.intro(s, agent) : undefined, addDirs,
+      systemPrompt: this.intro(s, agent), addDirs, key: s.id,
     });
     if (!handle) return msg;
     run.current = { handle, msg };
@@ -274,6 +326,7 @@ class Coordinator {
 
   finishMessage(s, msg, res) {
     if (FINAL_RE.test(msg.text)) { msg.final = true; msg.text = msg.text.replace(FINAL_RE, '').trimEnd(); }
+    if (GOAL_RE.test(msg.text)) { msg.goalDone = true; msg.text = msg.text.replace(GOAL_RE, '').trimEnd(); }
     msg.meta.durationMs = Date.now() - (msg.startedAt || msg.createdAt);
     for (const st of msg.steps) if (st.status === 'running') st.status = res.cancelled ? 'cancelled' : 'done';
     if (res.cancelled) msg.status = 'interrupted';
@@ -321,7 +374,6 @@ class Coordinator {
 
   buildPrompt(s, agent, unseen, instruction, first) {
     const lines = [];
-    if (first && agent !== 'claude') lines.push(this.intro(s, agent), '');
     const ctx = this.transcript(s, unseen, Number(this.settings.contextChars) || 12000);
     if (ctx) lines.push(ctx, '');
     lines.push(`[Dual] ${instruction}`);
@@ -352,6 +404,14 @@ function modeInstruction(mode, agent, t, max, isA, stopOnFinal) {
   }
 }
 
+function goalInstruction(goal, agent, t, claimed, max) {
+  const o = NAMES[other(agent)];
+  const done = 'When, and only when, the goal is fully achieved and verified, end your message with the exact line [GOAL COMPLETE].';
+  if (claimed && claimed !== agent) return `Goal mode. ${o} says the goal is complete: "${goal}". Verify it independently (check the real files and results, run what can be run). If it is truly complete, reply briefly and end with the exact line [GOAL COMPLETE]. If anything is missing or broken, say what and fix it.`;
+  if (t === 0) return `Goal mode. You and ${o} keep working, taking turns, until this goal is fully achieved: "${goal}". Plan briefly, then do real work toward it this turn. ${done}`;
+  return `Goal mode, turn ${t + 1} of at most ${max}. Goal: "${goal}". Review ${o}'s last turn, fix any problems, and do the next concrete step. Do not stop early or just discuss. ${done}`;
+}
+
 function autoTitle(text) {
   const t = String(text || '').replace(/\s+/g, ' ').trim().replace(/^\/\w+\s*/, '');
   if (!t) return 'New session';
@@ -362,6 +422,7 @@ function autoTitle(text) {
 }
 
 const FINAL_RE = /\n?[ \t]*\[FINAL\][ \t]*\s*$/;
+const GOAL_RE = /\n?[ \t]*\[GOAL COMPLETE\][ \t]*\s*$/;
 
 function stripUndef(o) { const r = {}; for (const k in o) if (o[k] !== undefined) r[k] = o[k]; return r; }
 

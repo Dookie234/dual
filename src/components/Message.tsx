@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronRight, CircleSlash, FileText, Info, ListChecks, RotateCcw, Search, SquareTerminal, Wrench, FileSearch, MessageCircleQuestion } from 'lucide-react';
+import { Check, Flag, ChevronRight, CircleSlash, FileText, Info, ListChecks, RotateCcw, Search, SquareTerminal, Wrench, FileSearch, MessageCircleQuestion } from 'lucide-react';
 import type { Message as Msg, Step } from '../types';
 import { AGENT_NAME } from '../types';
 import { AgentMark, EASE, fmtDuration } from './ui';
@@ -65,7 +65,7 @@ function Steps({ steps, live }: { steps: Step[]; live: boolean }) {
   );
 }
 
-const clean = (t: string) => t.replace(/\n?[ \t]*\[FINAL\][ \t]*\s*$/, '').trimEnd();
+const clean = (t: string) => t.replace(/\n?[ \t]*\[(FINAL|GOAL COMPLETE)\][ \t]*\s*$/, '').trimEnd();
 
 function time(t: number) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 
@@ -74,12 +74,21 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
   const live = m.status === 'streaming';
   const enter = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.32, ease: EASE } };
 
+  if (m.kind === 'note') {
+    return (
+      <motion.div className={`note ${m.level || ''}`} {...enter} role="status">
+        <span className="pill">{m.level === 'success' ? <Check /> : <Flag />}{m.text}</span>
+      </motion.div>
+    );
+  }
+
   if (m.role === 'user') {
     return (
       <motion.div className="msg user" {...enter}>
         <div className="msg-head">
           <AgentMark role="user" />
           <span className="who">You</span>
+          {m.goal && <span className="msg-tag goal">Goal</span>}
           {m.target && m.target !== 'both' && <span className="msg-tag">to {AGENT_NAME[m.target]}</span>}
           <span className="time">{time(m.createdAt)}</span>
         </div>

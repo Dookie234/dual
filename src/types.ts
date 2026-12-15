@@ -1,6 +1,6 @@
 export type AgentId = 'claude' | 'codex';
-export type Role = AgentId | 'user';
-export type Mode = 'collaborate' | 'debate' | 'build-review' | 'free' | 'manual';
+export type Role = AgentId | 'user' | 'system';
+export type Mode = 'collaborate' | 'debate' | 'build-review' | 'free' | 'manual' | 'goal';
 export type Target = 'both' | AgentId;
 export type Permission = 'read' | 'edit' | 'full';
 export type AgentStateName = 'idle' | 'waiting' | 'generating' | 'reviewing' | 'completed' | 'failed';
@@ -17,7 +17,9 @@ export interface Step {
 export interface Message {
   id: string;
   role: Role;
-  kind?: 'btw';
+  kind?: 'btw' | 'note';
+  level?: 'info' | 'success' | 'warning';
+  goal?: boolean;
   question?: string;
   text: string;
   steps?: Step[];
@@ -46,6 +48,9 @@ export interface SessionMeta {
   mode: Mode;
   target: Target;
   permission: Permission;
+  starter?: AgentId;
+  goal?: string;
+  loopTurn?: number;
   running: boolean;
   agents: Record<AgentId, { sessionId: string | null; model: string | null; stats: AgentStats }>;
   agentState: Record<AgentId, { state: AgentStateName; task: string }>;
@@ -69,12 +74,17 @@ export interface Settings {
   startAgent: AgentId;
   builder: AgentId;
   maxTurns: number;
+  goalMaxTurns: number;
   stopOnFinal: boolean;
   permission: Permission;
   maxCostUsd: number;
   contextChars: number;
   workspaceRoot: string;
 }
+
+export interface LimitWindow { pct: number; resetsAt: number | null }
+export interface AgentLimits { fiveHour: LimitWindow | null; weekly: LimitWindow | null; updatedAt: number }
+export type Limits = Partial<Record<AgentId, AgentLimits>>;
 
 export interface ConnectionInfo { path: string | null; ok: boolean; version: string | null; detail: string }
 
@@ -84,21 +94,24 @@ export type DualEvent =
   | { type: 'full'; session: Session }
   | { type: 'message'; sessionId: string; message: Message }
   | { type: 'toast'; level: 'info' | 'warning' | 'error' | 'success'; text: string }
-  | { type: 'system-theme'; dark: boolean };
+  | { type: 'system-theme'; dark: boolean }
+  | { type: 'limits'; limits: Limits };
 
 export interface DualApi {
   init(): Promise<{ sessions: SessionSummary[]; settings: Settings; platform: string; version: string }>;
   session(id: string): Promise<Session>;
   create(): Promise<Session>;
-  update(id: string, patch: Partial<Pick<SessionMeta, 'title' | 'pinned' | 'mode' | 'target' | 'permission' | 'cwd'>>): Promise<void>;
+  update(id: string, patch: Partial<Pick<SessionMeta, 'title' | 'pinned' | 'mode' | 'target' | 'permission' | 'cwd' | 'starter' | 'goal'>>): Promise<void>;
   remove(id: string): Promise<void>;
-  send(id: string, payload: { text: string; target: Target; mode: Mode; attachments: string[]; permission: Permission }): Promise<void>;
+  send(id: string, payload: { text: string; target: Target; mode: Mode; attachments: string[]; permission: Permission; starter?: AgentId }): Promise<void>;
   stop(id: string): Promise<void>;
   next(id: string, agent: AgentId): Promise<void>;
   btw(id: string, agent: AgentId, question: string): Promise<void>;
   regenerate(id: string, messageId: string): Promise<void>;
   settings(patch: Partial<Settings>): Promise<Settings>;
   connections(): Promise<Record<AgentId, ConnectionInfo>>;
+  limits(): Promise<Limits>;
+  refreshLimits(which?: 'all' | AgentId): Promise<Limits>;
   pickFiles(): Promise<string[]>;
   pickFolder(id?: string): Promise<string | null>;
   openPath(p: string): Promise<string>;
@@ -108,14 +121,15 @@ export interface DualApi {
 
 declare global { interface Window { dual: DualApi } }
 
-export const AGENT_NAME: Record<Role, string> = { claude: 'Claude', codex: 'Codex', user: 'You' };
+export const AGENT_NAME: Record<Role, string> = { claude: 'Claude', codex: 'Codex', user: 'You', system: 'Dual' };
 export const MODE_LABEL: Record<Mode, string> = {
-  collaborate: 'Collaborate', debate: 'Debate', 'build-review': 'Build & Review', free: 'Free conversation', manual: 'Manual',
+  collaborate: 'Collaborate', debate: 'Debate', 'build-review': 'Build & Review', free: 'Free conversation', manual: 'Manual', goal: 'Goal',
 };
 export const MODE_HINT: Record<Mode, string> = {
   collaborate: 'Both work toward one combined result',
   debate: 'Argue opposing views, then summarize',
   'build-review': 'One builds, the other reviews',
   free: 'Take turns up to the turn limit',
-  manual: 'You pick who responds next',
+  manual: 'Starter answers, then you pick who goes next',
+  goal: 'Loop until the goal is done and both agree',
 };

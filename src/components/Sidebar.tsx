@@ -4,6 +4,7 @@ import { Pin, PinOff, Search, Settings, SquarePen, Trash2, Pencil } from 'lucide
 import { useStore } from '../store';
 import type { SessionSummary } from '../types';
 import { EASE } from './ui';
+import { UsageMeters } from './Usage';
 
 function Item({ s, active }: { s: SessionSummary; active: boolean }) {
   const open = useStore((st) => st.open);
@@ -71,6 +72,7 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
         {list.length === 0 && <div className="side-empty">{q ? 'No matching sessions' : 'No sessions yet'}</div>}
       </div>
       <div className="side-foot">
+        <UsageMeters />
         <button className="side-btn press" onClick={() => setUi({ settingsOpen: true })}><Settings /> Settings <kbd>Ctrl ,</kbd></button>
       </div>
     </nav>

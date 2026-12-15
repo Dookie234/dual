@@ -27,6 +27,8 @@ function createApi(coord, host) {
     btw: (id, agent, q) => { coord.btw(id, agent, q).catch((e) => host.emit({ type: 'toast', level: 'error', text: e.message })); },
     regenerate: (id, mid) => coord.regenerate(id, mid),
     settings: (patch) => coord.setSettings(patch),
+    limits: () => coord.limits,
+    refreshLimits: (which) => coord.refreshLimits(which),
     connections,
     pickFiles: () => host.pickFiles(),
     pickFolder: async (id) => {

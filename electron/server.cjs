@@ -11,6 +11,7 @@ const { spawn, execFile } = require('node:child_process');
 const { Store } = require('./store.cjs');
 const { Coordinator } = require('./coordinator.cjs');
 const { createApi } = require('./api.cjs');
+const { shutdownAll } = require('./providers.cjs');
 
 const ROOT = path.join(__dirname, '..', 'dist');
 const DATA = process.env.DUAL_DATA_DIR || path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'Dual');
@@ -111,6 +112,7 @@ function findBrowser() {
 
 function shutdown() {
   if (coord) for (const id of coord.runs.keys()) coord.stop(id);
+  try { shutdownAll(); } catch {}
   try { const i = JSON.parse(fs.readFileSync(INSTANCE, 'utf8')); if (i.pid === process.pid) fs.unlinkSync(INSTANCE); } catch {}
   setTimeout(() => process.exit(0), 300);
 }

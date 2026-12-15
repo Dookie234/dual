@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { DualEvent, Message, Session, SessionMeta, SessionSummary, Settings } from './types';
+import type { DualEvent, Limits, Message, Session, SessionMeta, SessionSummary, Settings } from './types';
 
 export interface Toast { id: number; level: 'info' | 'warning' | 'error' | 'success'; text: string }
 
@@ -11,6 +11,7 @@ interface State {
   meta: Record<string, SessionMeta>;
   messages: Record<string, Message[]>;
   toasts: Toast[];
+  limits: Limits;
   ui: { sidebar: boolean; activity: boolean; settingsOpen: boolean; settingsTab: string; search: string; dark: boolean };
   draft: string;
 
@@ -36,6 +37,7 @@ export const useStore = create<State>((set, get) => ({
   meta: {},
   messages: {},
   toasts: [],
+  limits: {},
   ui: { sidebar: wide() >= 900, activity: wide() >= 1200, settingsOpen: false, settingsTab: 'appearance', search: '', dark: false },
   draft: '',
 
@@ -43,6 +45,7 @@ export const useStore = create<State>((set, get) => ({
     const r = await window.dual.init();
     const dark = await window.dual.theme(r.settings.theme);
     set({ settings: r.settings, sessions: r.sessions, ready: true, ui: { ...get().ui, dark } });
+    window.dual.limits().then((limits) => set({ limits: limits || {} })).catch(() => {});
   },
 
   apply(ev) {
@@ -63,6 +66,7 @@ export const useStore = create<State>((set, get) => ({
         return { messages: { ...s.messages, [ev.sessionId]: next } };
       }); break;
       case 'toast': get().toast(ev.level, ev.text); break;
+      case 'limits': set({ limits: ev.limits }); break;
       case 'system-theme':
         if (get().settings?.theme === 'system') set((s) => ({ ui: { ...s.ui, dark: ev.dark } }));
         break;

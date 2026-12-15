@@ -1,10 +1,10 @@
 // Electron shell. The same backend also runs without Electron: see server.cjs (browser-app mode).
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme } = require('electron');
 const path = require('node:path');
-const fs = require('node:fs');
 const { Store } = require('./store.cjs');
 const { Coordinator } = require('./coordinator.cjs');
 const { createApi } = require('./api.cjs');
+const { shutdownAll } = require('./providers.cjs');
 
 let win = null;
 let coord = null;
@@ -57,6 +57,5 @@ app.whenReady().then(() => {
   nativeTheme.on('updated', () => send({ type: 'system-theme', dark: nativeTheme.shouldUseDarkColors }));
 });
 
-app.on('before-quit', () => { if (coord) for (const id of coord.runs.keys()) coord.stop(id); });
+app.on('before-quit', () => { if (coord) for (const id of coord.runs.keys()) coord.stop(id); shutdownAll(); });
 app.on('window-all-closed', () => app.quit());
-void fs;

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDown, Code2, Hammer, Scale, Telescope } from 'lucide-react';
+import { ArrowDown, Code2, Hammer, Scale, Square, Target, Telescope } from 'lucide-react';
 import { useStore } from '../store';
-import type { AgentId, Message } from '../types';
+import type { AgentId, Message, SessionMeta } from '../types';
 import { AGENT_NAME } from '../types';
 import { MessageView } from './Message';
 import { Composer } from './Composer';
@@ -52,10 +52,21 @@ function EmptyState() {
   );
 }
 
+function GoalBar({ meta, max }: { meta: SessionMeta; max: number }) {
+  return (
+    <motion.div className="goal-bar" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.22, ease: EASE }} role="status">
+      <span className="lbl"><Target />Goal</span>
+      <span className="txt" title={meta.goal}>{meta.goal}</span>
+      <span className="turn">turn {meta.loopTurn || 1} / {max}</span>
+      <button className="btn btn-secondary press" onClick={() => window.dual.stop(meta.id)}><Square fill="currentColor" style={{ width: 10, height: 10 }} />Stop</button>
+    </motion.div>
+  );
+}
+
 function ManualBar({ id }: { id: string }) {
   return (
     <div className="manual-bar">
-      <span>Who responds next?</span>
+      <span>Who goes next?</span>
       {(['claude', 'codex'] as AgentId[]).map((a) => (
         <button key={a} className="pill-btn press" onClick={() => window.dual.next(id, a)}><AgentMark role={a} size={12} />{AGENT_NAME[a]}</button>
       ))}
@@ -69,12 +80,13 @@ export function Conversation() {
   const activeId = useStore((s) => s.activeId);
   const messages = useStore((s) => (s.activeId ? s.messages[s.activeId] : undefined)) ?? EMPTY;
   const meta = useStore((s) => (s.activeId ? s.meta[s.activeId] : undefined));
+  const settings = useStore((s) => s.settings);
   const scroller = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const [showJump, setShowJump] = useState(false);
 
   const visible = messages.filter((m) => !m.superseded);
-  const lastAgentId = [...visible].reverse().find((m) => m.role !== 'user' && !m.kind)?.id;
+  const lastAgentId = [...visible].reverse().find((m) => (m.role === 'claude' || m.role === 'codex') && !m.kind)?.id;
 
   const onScroll = () => {
     const el = scroller.current; if (!el) return;
@@ -115,7 +127,8 @@ export function Conversation() {
               </motion.button>
             )}
           </AnimatePresence>
-          {meta && meta.mode === 'manual' && meta.target === 'both' && !meta.running && <ManualBar id={activeId} />}
+          <AnimatePresence>{meta && meta.mode === 'goal' && meta.running && meta.goal && <GoalBar key="goal" meta={meta} max={settings?.goalMaxTurns || 30} />}</AnimatePresence>
+          {meta && meta.mode === 'manual' && meta.target === 'both' && !meta.running && messages.some((m) => m.role === 'claude' || m.role === 'codex') && <ManualBar id={activeId} />}
           <Composer />
         </div>
       </div>

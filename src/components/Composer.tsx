@@ -6,12 +6,15 @@ import { AGENT_NAME, MODE_HINT, MODE_LABEL } from '../types';
 import { AgentMark, IconSwap, Logo, MenuItem, Popover } from './ui';
 
 const COMMANDS = [
+  { cmd: '/goal', args: 'what should be done', desc: 'Loop until the goal is done and both agents agree' },
+  { cmd: '/loop', args: 'what should be done', desc: 'Same as /goal' },
   { cmd: '/btw', args: '[claude|codex] question', desc: 'Side question in a private fork. Does not interrupt.' },
   { cmd: '/claude', args: 'message', desc: 'Send to Claude only' },
   { cmd: '/codex', args: 'message', desc: 'Send to Codex only' },
   { cmd: '/both', args: 'message', desc: 'Send to both agents' },
   { cmd: '/stop', args: '', desc: 'Stop all agents now' },
   { cmd: '/next', args: 'claude|codex', desc: 'Let one agent respond next' },
+  { cmd: '/first', args: 'claude|codex', desc: 'Choose who answers first' },
   { cmd: '/mode', args: 'collaborate|debate|build|free|manual', desc: 'Switch collaboration mode' },
   { cmd: '/turns', args: 'number', desc: 'Agent turns per message' },
   { cmd: '/edit', args: 'on|off|full', desc: 'File edit permission' },
@@ -19,8 +22,8 @@ const COMMANDS = [
   { cmd: '/new', args: '', desc: 'Start a new session' },
   { cmd: '/settings', args: '', desc: 'Open settings' },
 ];
-const MODES: Mode[] = ['collaborate', 'debate', 'build-review', 'free', 'manual'];
-const MODE_ALIAS: Record<string, Mode> = { collaborate: 'collaborate', collab: 'collaborate', debate: 'debate', build: 'build-review', review: 'build-review', 'build-review': 'build-review', free: 'free', manual: 'manual' };
+const MODES: Mode[] = ['collaborate', 'debate', 'build-review', 'free', 'manual', 'goal'];
+const MODE_ALIAS: Record<string, Mode> = { collaborate: 'collaborate', collab: 'collaborate', debate: 'debate', build: 'build-review', review: 'build-review', 'build-review': 'build-review', free: 'free', manual: 'manual', goal: 'goal', loop: 'goal' };
 const PERM: Record<Permission, { label: string; desc: string; Icon: typeof Lock }> = {
   read: { label: 'Read only', desc: 'Agents can read and run safe commands', Icon: Lock },
   edit: { label: 'Can edit', desc: 'Agents can edit files in the workspace', Icon: PencilLine },
@@ -47,6 +50,7 @@ export function Composer({ centered = false }: { centered?: boolean }) {
   const target: Target = meta?.target ?? settings.target;
   const mode: Mode = meta?.mode ?? settings.mode;
   const permission: Permission = meta?.permission ?? settings.permission;
+  const starter: AgentId = meta?.starter ?? settings.startAgent;
   const running = !!meta?.running;
 
   useEffect(() => { if (!running) setStopping(false); }, [running]);
@@ -56,9 +60,12 @@ export function Composer({ centered = false }: { centered?: boolean }) {
     el.style.height = '0px'; el.style.height = Math.min(el.scrollHeight, 260) + 'px';
   }, [draft]);
 
-  const setOpt = async (patch: { target?: Target; mode?: Mode; permission?: Permission }) => {
+  const setOpt = async (patch: { target?: Target; mode?: Mode; permission?: Permission; starter?: AgentId }) => {
     if (activeId) await window.dual.update(activeId, patch);
-    else await useStore.getState().saveSettings(patch);
+    else {
+      const { starter: st, ...rest } = patch;
+      await useStore.getState().saveSettings({ ...rest, ...(st ? { startAgent: st } : {}) });
+    }
   };
 
   // slash suggestions while typing the command word
@@ -71,10 +78,10 @@ export function Composer({ centered = false }: { centered?: boolean }) {
 
   const ensureSession = async () => activeId || (await useStore.getState().newSession());
 
-  const sendText = async (text: string, t: Target = target) => {
+  const sendText = async (text: string, t: Target = target, m: Mode = mode) => {
     const id = await ensureSession();
     setDraft(''); setAttachments([]);
-    await window.dual.send(id, { text, target: t, mode, attachments, permission });
+    await window.dual.send(id, { text, target: t, mode: m, attachments, permission, starter });
   };
 
   const runCommand = async (raw: string) => {
@@ -90,6 +97,16 @@ export function Composer({ centered = false }: { centered?: boolean }) {
         if (!q) return toast('info', 'Usage: /btw [claude|codex] your question');
         const id = await ensureSession(); setDraft('');
         return window.dual.btw(id, agent, q);
+      }
+      case 'goal': case 'loop': {
+        if (!arg) { await setOpt({ mode: 'goal', target: 'both' }); setDraft(''); return toast('success', 'Goal mode: describe the goal and send. They loop until it is done.'); }
+        if (permission === 'read') toast('info', 'Heads up: agents are read-only. Use /edit on if the goal needs file changes.');
+        await setOpt({ mode: 'goal', target: 'both' });
+        return sendText(arg, 'both', 'goal');
+      }
+      case 'first': {
+        const a = agentArg(arg); if (!a) return toast('info', 'Usage: /first claude or /first codex');
+        await setOpt({ starter: a, target: 'both' }); setDraft(''); return toast('success', `${AGENT_NAME[a]} answers first`);
       }
       case 'claude': case 'codex': case 'both':
         if (!arg) { await setOpt({ target: cmd as Target }); setDraft(''); return toast('success', `Now talking to ${cmd === 'both' ? 'both agents' : AGENT_NAME[cmd as AgentId]}`); }
@@ -178,7 +195,7 @@ export function Composer({ centered = false }: { centered?: boolean }) {
           <button className="chip-btn round press" aria-label="Attach files" title="Attach files" onClick={async () => { const f = await window.dual.pickFiles(); if (f.length) setAttachments([...new Set([...attachments, ...f])]); }}><Paperclip /></button>
           <button ref={agentBtn} className="chip-btn press" data-open={menu === 'agent'} onClick={() => setMenu(menu === 'agent' ? null : 'agent')} aria-haspopup="menu">
             {target === 'both' ? <Logo size={16} /> : <AgentMark role={target} size={13} />}
-            <span className="lbl">{target === 'both' ? 'Both agents' : AGENT_NAME[target]}</span><ChevronDown className="chev" />
+            <span className="lbl">{target === 'both' ? `${AGENT_NAME[starter]} first` : AGENT_NAME[target]}</span><ChevronDown className="chev" />
           </button>
           <button ref={modeBtn} className="chip-btn press" data-open={menu === 'mode'} onClick={() => setMenu(menu === 'mode' ? null : 'mode')} aria-haspopup="menu" disabled={target !== 'both'} style={target !== 'both' ? { opacity: 0.45 } : undefined}>
             <span className="lbl">{MODE_LABEL[mode]}</span><ChevronDown className="chev" />
@@ -202,7 +219,8 @@ export function Composer({ centered = false }: { centered?: boolean }) {
 
       <Popover open={menu === 'agent'} onClose={() => setMenu(null)} anchor={agentBtn} width={240}>
         <div className="menu-label">Send to</div>
-        <MenuItem icon={<Logo size={16} />} selected={target === 'both'} onClick={() => { setOpt({ target: 'both' }); setMenu(null); }} desc="They respond according to the mode">Both agents</MenuItem>
+        <MenuItem icon={<Logo size={16} />} selected={target === 'both' && starter === 'claude'} onClick={() => { setOpt({ target: 'both', starter: 'claude' }); setMenu(null); }} desc="Claude answers first, then they take turns">Both · Claude first</MenuItem>
+        <MenuItem icon={<Logo size={16} />} selected={target === 'both' && starter === 'codex'} onClick={() => { setOpt({ target: 'both', starter: 'codex' }); setMenu(null); }} desc="Codex answers first, then they take turns">Both · Codex first</MenuItem>
         <MenuItem icon={<AgentMark role="claude" size={13} />} selected={target === 'claude'} onClick={() => { setOpt({ target: 'claude' }); setMenu(null); }}>Claude only</MenuItem>
         <MenuItem icon={<AgentMark role="codex" size={13} />} selected={target === 'codex'} onClick={() => { setOpt({ target: 'codex' }); setMenu(null); }}>Codex only</MenuItem>
       </Popover>
