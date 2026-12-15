@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Cpu, ChevronDown, Lock, Paperclip, PencilLine, ShieldAlert, Square, X, Loader2 } from 'lucide-react';
+import { ArrowUp, Cpu, Zap, ChevronDown, Lock, Paperclip, PencilLine, ShieldAlert, Square, X, Loader2 } from 'lucide-react';
 import { useStore } from '../store';
-import { CLAUDE_EFFORTS, CLAUDE_MODELS, ModelPanel, loadCodexModels, shortModel, useCodexModels } from './ModelPicker';
+import { CLAUDE_EFFORTS, CLAUDE_MODELS, ModelPanel, fastTier, isFast, loadCodexModels, shortModel, useCodexModels } from './ModelPicker';
 import { IMAGE_RE, imageUrl } from '../webapi';
 import type { AgentId, AgentPrefs, Mode, Permission, Settings, Target } from '../types';
 import { AGENT_NAME, MODE_HINT, MODE_LABEL } from '../types';
@@ -19,6 +19,7 @@ const COMMANDS = [
   { cmd: '/first', args: 'claude|codex', desc: 'Choose who answers first' },
   { cmd: '/model', args: 'claude|codex <model>', desc: 'Switch model, e.g. /model claude opus' },
   { cmd: '/effort', args: 'claude|codex <level>', desc: 'Set effort, e.g. /effort codex high' },
+  { cmd: '/fast', args: 'on|off', desc: 'Codex Fast mode (quicker, uses more of your limit)' },
   { cmd: '/mode', args: 'collaborate|debate|build|free|manual', desc: 'Switch collaboration mode' },
   { cmd: '/turns', args: 'number', desc: 'Agent turns per message' },
   { cmd: '/edit', args: 'on|off|full', desc: 'File edit permission' },
@@ -95,18 +96,20 @@ export function Composer({ centered = false }: { centered?: boolean }) {
 
   const models: AgentPrefs = meta?.models ?? settings.models;
   const efforts: AgentPrefs = meta?.efforts ?? settings.efforts ?? {};
-  const setOpt = async (patch: { target?: Target; mode?: Mode; permission?: Permission; starter?: AgentId; models?: AgentPrefs; efforts?: AgentPrefs }) => {
+  const tiers: AgentPrefs = meta?.tiers ?? settings.tiers ?? {};
+  const codexFast = target !== 'claude' && isFast(tiers, codexModels, models.codex);
+  const setOpt = async (patch: { target?: Target; mode?: Mode; permission?: Permission; starter?: AgentId; models?: AgentPrefs; efforts?: AgentPrefs; tiers?: AgentPrefs }) => {
     if (activeId) {
       await window.dual.update(activeId, patch);
       // picks are also remembered as the default for new chats
-      if (patch.models || patch.efforts) {
+      if (patch.models || patch.efforts || patch.tiers) {
         const cur = useStore.getState().settings!;
-        useStore.setState({ settings: { ...cur, ...(patch.models ? { models: { ...cur.models, ...patch.models } as Settings['models'] } : {}), ...(patch.efforts ? { efforts: { ...cur.efforts, ...patch.efforts } } : {}) } });
+        useStore.setState({ settings: { ...cur, ...(patch.models ? { models: { ...cur.models, ...patch.models } as Settings['models'] } : {}), ...(patch.efforts ? { efforts: { ...cur.efforts, ...patch.efforts } } : {}), ...(patch.tiers ? { tiers: { ...cur.tiers, ...patch.tiers } } : {}) } });
       }
     } else {
-      const { starter: st, models: m, efforts: e, ...rest } = patch;
+      const { starter: st, models: m, efforts: e, tiers: tr, ...rest } = patch;
       const cur = useStore.getState().settings!;
-      await useStore.getState().saveSettings({ ...rest, ...(st ? { startAgent: st } : {}), ...(m ? { models: { ...cur.models, ...m } as Settings['models'] } : {}), ...(e ? { efforts: { ...cur.efforts, ...e } } : {}) });
+      await useStore.getState().saveSettings({ ...rest, ...(st ? { startAgent: st } : {}), ...(m ? { models: { ...cur.models, ...m } as Settings['models'] } : {}), ...(e ? { efforts: { ...cur.efforts, ...e } } : {}), ...(tr ? { tiers: { ...cur.tiers, ...tr } } : {}) });
     }
   };
 
@@ -162,6 +165,13 @@ export function Composer({ centered = false }: { centered?: boolean }) {
         if (lv && lv !== 'default' && allowed.length && !allowed.includes(lv)) return toast('info', `${AGENT_NAME[a]} effort: ${allowed.join(', ')}`);
         await setOpt({ efforts: { [a]: lv === 'default' ? '' : lv } }); setDraft('');
         return toast('success', `${AGENT_NAME[a]} effort: ${lv && lv !== 'default' ? lv : 'default'}`);
+      }
+      case 'fast': {
+        const t = fastTier(await loadCodexModels(), models.codex);
+        if (!t) return toast('info', 'This Codex model has no Fast mode.');
+        const on = /^(on|1|true|yes)$/i.test(arg) ? true : /^(off|0|false|no)$/i.test(arg) ? false : !isFast(tiers, await loadCodexModels(), models.codex);
+        await setOpt({ tiers: { codex: on ? t.id : 'default' } }); setDraft('');
+        return toast('success', `Codex Fast mode ${on ? 'on' : 'off'}`);
       }
       case 'first': {
         const a = agentArg(arg); if (!a) return toast('info', 'Usage: /first claude or /first codex');
@@ -273,8 +283,8 @@ export function Composer({ centered = false }: { centered?: boolean }) {
           <button ref={permBtn} className={`chip-btn press${permission === 'full' ? ' warn' : ''}`} data-open={menu === 'perm'} onClick={() => setMenu(menu === 'perm' ? null : 'perm')} aria-haspopup="menu" title={P.desc}>
             <P.Icon /><span className="lbl">{P.label}</span>
           </button>
-          <button ref={modelBtn} className="chip-btn press" data-open={menu === 'model'} onClick={() => setMenu(menu === 'model' ? null : 'model')} aria-haspopup="dialog" title="Model and effort">
-            <Cpu /><span className="lbl">{(target === 'both' ? (['claude', 'codex'] as AgentId[]) : [target]).map((a) => shortModel(a, models[a], codexModels)).join(' · ')}</span><ChevronDown className="chev" />
+          <button ref={modelBtn} className="chip-btn press" data-open={menu === 'model'} onClick={() => setMenu(menu === 'model' ? null : 'model')} aria-haspopup="dialog" title={codexFast ? 'Model and effort · Codex Fast mode on' : 'Model and effort'}>
+            {codexFast ? <Zap className="fast-chip" /> : <Cpu />}<span className="lbl">{(target === 'both' ? (['claude', 'codex'] as AgentId[]) : [target]).map((a) => shortModel(a, models[a], codexModels)).join(' · ')}</span><ChevronDown className="chev" />
           </button>
           <span className="grow" />
           <button
@@ -311,7 +321,7 @@ export function Composer({ centered = false }: { centered?: boolean }) {
         })}
       </Popover>
       <Popover open={menu === 'model'} onClose={() => setMenu(null)} anchor={modelBtn} width={target === 'both' ? 560 : 300} placement={target === 'both' ? 'top-end' : 'top-start'}>
-        <ModelPanel agents={target === 'both' ? ['claude', 'codex'] : [target]} models={models} efforts={efforts} onChange={(p) => setOpt(p)} />
+        <ModelPanel agents={target === 'both' ? ['claude', 'codex'] : [target]} models={models} efforts={efforts} tiers={tiers} onChange={(p) => setOpt(p)} />
       </Popover>
       {!centered && <div className="composer-hint">Enter to send · Shift+Enter for a new line · Esc to stop · / for commands</div>}
     </div>

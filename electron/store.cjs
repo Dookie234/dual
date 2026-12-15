@@ -9,6 +9,7 @@ const DEFAULT_SETTINGS = {
   density: 'comfortable',     // comfortable | compact
   models: { claude: '', codex: '' },           // '' = CLI default
   efforts: { claude: '', codex: '' },          // '' = model default
+  tiers: { codex: '' },                        // Codex speed: 'priority' = Fast, 'default' = standard, '' = Codex config
   instructions: { claude: '', codex: '' },      // extra per-agent instructions
   mode: 'collaborate',        // collaborate | debate | build-review | free | manual
   target: 'both',             // both | claude | codex
@@ -35,7 +36,7 @@ class Store {
   loadSettings() {
     try {
       const s = JSON.parse(fs.readFileSync(this.settingsFile, 'utf8'));
-      return { ...DEFAULT_SETTINGS, ...s, models: { ...DEFAULT_SETTINGS.models, ...s.models }, efforts: { ...DEFAULT_SETTINGS.efforts, ...s.efforts }, instructions: { ...DEFAULT_SETTINGS.instructions, ...s.instructions } };
+      return { ...DEFAULT_SETTINGS, ...s, models: { ...DEFAULT_SETTINGS.models, ...s.models }, efforts: { ...DEFAULT_SETTINGS.efforts, ...s.efforts }, tiers: { ...DEFAULT_SETTINGS.tiers, ...s.tiers }, instructions: { ...DEFAULT_SETTINGS.instructions, ...s.instructions } };
     } catch { return { ...DEFAULT_SETTINGS }; }
   }
 

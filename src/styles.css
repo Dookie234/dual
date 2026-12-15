@@ -629,3 +629,8 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 .effort-ticks span.on { background: var(--bg); opacity: 0.8; }
 .effort-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-top: 4px; }
 .effort-desc { font-size: 11.5px; color: var(--text-2); margin-top: 6px; line-height: 1.4; }
+.fast-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 6px 4px; border-top: 1px solid var(--border); }
+.fast-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.fast-ic { width: 15px; height: 15px; color: var(--text-3); flex: none; }
+.fast-ic.on { color: var(--warn); fill: var(--warn); }
+.chip-btn .fast-chip { color: var(--warn); fill: var(--warn); }

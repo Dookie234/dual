@@ -398,7 +398,7 @@ class CodexServer {
         onEvent({ kind: 'session', sessionId: opts.fork ? null : th.threadId, model: th.model });
         if (st.cancelled) return finish();
         const input = [...existingImages(opts.images).map((p) => ({ type: 'localImage', path: p })), { type: 'text', text: opts.prompt }];
-        const r = await this.request('turn/start', { threadId: th.threadId, input, ...(opts.model ? { model: opts.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}) });
+        const r = await this.request('turn/start', { threadId: th.threadId, input, ...(opts.model ? { model: opts.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}), ...(opts.tier ? { serviceTierForTurn: opts.tier } : {}) });
         st.turnId = st.turnId || r?.turn?.id;
         if (st.cancelled) this.interrupt(st);
       } catch (e) { st.isError = true; finish({ stderr: e.message }); }
@@ -489,7 +489,8 @@ async function listCodexModels() {
       if (m.hidden) continue;
       out.push({ id: m.model || m.id, name: m.displayName || m.id, description: m.description || '', isDefault: !!m.isDefault,
         efforts: (m.supportedReasoningEfforts || []).map((e) => ({ value: e.reasoningEffort, description: e.description || '' })),
-        defaultEffort: m.defaultReasoningEffort || null });
+        defaultEffort: m.defaultReasoningEffort || null,
+        tiers: (m.serviceTiers || []).map((t) => ({ id: t.id, name: t.name, description: t.description || '' })), defaultTier: m.defaultServiceTier || null });
     }
     cursor = r.nextCursor; if (!cursor) break;
   }

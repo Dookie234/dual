@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import type { AgentId, AgentPrefs, CodexModel } from '../types';
 import { AGENT_NAME } from '../types';
-import { AgentMark } from './ui';
+import { AgentMark, Switch } from './ui';
+import { Zap } from 'lucide-react';
 
 export const CLAUDE_MODELS = [
   { id: '', name: 'Default', desc: 'Your Claude Code default' },
@@ -69,7 +70,23 @@ function EffortSlider({ levels, value, def, descs, onChange, agent }: { levels: 
   );
 }
 
-function Section({ agent, models, efforts, codex, onChange }: { agent: AgentId; models: AgentPrefs; efforts: AgentPrefs; codex: CodexModel[]; onChange: (p: { models?: AgentPrefs; efforts?: AgentPrefs }) => void }) {
+type Patch = { models?: AgentPrefs; efforts?: AgentPrefs; tiers?: AgentPrefs };
+
+/** Codex "Fast" service tier for the selected model (if it has one). */
+export function fastTier(codex: CodexModel[], model: string | undefined) {
+  const m = codex.find((x) => x.id === model) || codex.find((x) => x.isDefault);
+  return m?.tiers.find((t) => /fast/i.test(t.name) || t.id === 'priority') || null;
+}
+export const isFast = (tiers: AgentPrefs, codex: CodexModel[], model: string | undefined) => {
+  const t = fastTier(codex, model);
+  if (!t) return false;
+  const v = tiers.codex;
+  if (v) return v === t.id;
+  const m = codex.find((x) => x.id === model) || codex.find((x) => x.isDefault);
+  return m?.defaultTier === t.id;
+};
+
+function Section({ agent, models, efforts, tiers, codex, onChange }: { agent: AgentId; models: AgentPrefs; efforts: AgentPrefs; tiers: AgentPrefs; codex: CodexModel[]; onChange: (p: Patch) => void }) {
   const model = models[agent] || '';
   const effort = efforts[agent] || '';
   let options: { id: string; name: string; desc: string }[];
@@ -106,15 +123,27 @@ function Section({ agent, models, efforts, codex, onChange }: { agent: AgentId; 
         {agent === 'codex' && !codex.length && <div className="mp-empty">Loading Codex models…</div>}
       </div>
       <EffortSlider agent={agent} levels={levels} value={effort} def={def} descs={descs} onChange={(v) => onChange({ efforts: { [agent]: v } })} />
+      {agent === 'codex' && (() => {
+        const t = fastTier(codex, model);
+        if (!t) return null;
+        const on = isFast(tiers, codex, model);
+        return (
+          <div className="fast-row">
+            <Zap className={`fast-ic${on ? ' on' : ''}`} />
+            <span className="fast-text"><span className="mp-name">{t.name}</span><span className="mp-desc">{t.description}</span></span>
+            <Switch on={on} label={`Codex ${t.name} mode`} onChange={(v) => onChange({ tiers: { codex: v ? t.id : 'default' } })} />
+          </div>
+        );
+      })()}
     </div>
   );
 }
 
-export function ModelPanel({ agents, models, efforts, onChange }: { agents: AgentId[]; models: AgentPrefs; efforts: AgentPrefs; onChange: (p: { models?: AgentPrefs; efforts?: AgentPrefs }) => void }) {
+export function ModelPanel({ agents, models, efforts, tiers, onChange }: { agents: AgentId[]; models: AgentPrefs; efforts: AgentPrefs; tiers: AgentPrefs; onChange: (p: Patch) => void }) {
   const codex = useCodexModels();
   return (
     <div className="mp" style={{ gridTemplateColumns: `repeat(${agents.length}, minmax(0, 1fr))` }}>
-      {agents.map((a) => <Section key={a} agent={a} models={models} efforts={efforts} codex={codex} onChange={onChange} />)}
+      {agents.map((a) => <Section key={a} agent={a} models={models} efforts={efforts} tiers={tiers} codex={codex} onChange={onChange} />)}
     </div>
   );
 }

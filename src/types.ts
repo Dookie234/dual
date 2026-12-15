@@ -51,6 +51,7 @@ export interface SessionMeta {
   starter?: AgentId;
   models?: AgentPrefs;
   efforts?: AgentPrefs;
+  tiers?: AgentPrefs;
   goal?: string;
   loopTurn?: number;
   running: boolean;
@@ -71,6 +72,7 @@ export interface Settings {
   density: 'comfortable' | 'compact';
   models: Record<AgentId, string>;
   efforts: AgentPrefs;
+  tiers: AgentPrefs;
   instructions: Record<AgentId, string>;
   mode: Mode;
   target: Target;
@@ -85,7 +87,7 @@ export interface Settings {
   workspaceRoot: string;
 }
 
-export interface CodexModel { id: string; name: string; description: string; isDefault: boolean; efforts: { value: string; description: string }[]; defaultEffort: string | null }
+export interface CodexModel { id: string; name: string; description: string; isDefault: boolean; efforts: { value: string; description: string }[]; defaultEffort: string | null; tiers: { id: string; name: string; description: string }[]; defaultTier: string | null }
 export type AgentPrefs = Partial<Record<AgentId, string>>;
 
 export interface LimitWindow { pct: number; resetsAt: number | null }
@@ -107,7 +109,7 @@ export interface DualApi {
   init(): Promise<{ sessions: SessionSummary[]; settings: Settings; platform: string; version: string }>;
   session(id: string): Promise<Session>;
   create(): Promise<Session>;
-  update(id: string, patch: Partial<Pick<SessionMeta, 'title' | 'pinned' | 'mode' | 'target' | 'permission' | 'cwd' | 'starter' | 'goal' | 'models' | 'efforts'>>): Promise<void>;
+  update(id: string, patch: Partial<Pick<SessionMeta, 'title' | 'pinned' | 'mode' | 'target' | 'permission' | 'cwd' | 'starter' | 'goal' | 'models' | 'efforts' | 'tiers'>>): Promise<void>;
   remove(id: string): Promise<void>;
   send(id: string, payload: { text: string; target: Target; mode: Mode; attachments: string[]; permission: Permission; starter?: AgentId }): Promise<void>;
   stop(id: string): Promise<void>;

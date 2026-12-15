@@ -76,7 +76,7 @@ class Coordinator {
     const s = {
       id: uid(), title: 'New session', titleAuto: true, pinned: false, createdAt: now, updatedAt: now,
       cwd: '', mode: this.settings.mode, target: this.settings.target, permission: this.settings.permission, starter: this.settings.startAgent, goal: '', loopTurn: 0,
-      models: { ...this.settings.models }, efforts: { ...(this.settings.efforts || {}) },
+      models: { ...this.settings.models }, efforts: { ...(this.settings.efforts || {}) }, tiers: { ...(this.settings.tiers || {}) },
       messages: [],
       agents: { claude: { sessionId: null, seen: 0, model: null, stats: emptyStats() }, codex: { sessionId: null, seen: 0, model: null, stats: emptyStats() } },
       agentState: { claude: { state: 'idle', task: '' }, codex: { state: 'idle', task: '' } },
@@ -90,7 +90,7 @@ class Coordinator {
     const s = this.get(id);
     for (const k of ['title', 'pinned', 'mode', 'target', 'permission', 'cwd', 'starter', 'goal']) if (k in patch) s[k] = patch[k];
     // model / effort: per session, and remembered as the default for new sessions (like ChatGPT)
-    for (const k of ['models', 'efforts']) if (patch[k]) {
+    for (const k of ['models', 'efforts', 'tiers']) if (patch[k]) {
       s[k] = { ...this.settings[k], ...s[k], ...patch[k] };
       this.setSettings({ [k]: { ...this.settings[k], ...patch[k] } });
     }
@@ -327,7 +327,8 @@ class Coordinator {
     try {
       const model = (s.models ? s.models[agent] : st.models[agent]) || undefined;
       const effort = (s.efforts ? s.efforts[agent] : st.efforts?.[agent]) || undefined;
-      return runTurn(agent, { ...opts, model, effort }, (ev) => {
+      const tier = agent === 'codex' ? ((s.tiers ? s.tiers.codex : st.tiers?.codex) || undefined) : undefined;
+      return runTurn(agent, { ...opts, model, effort, tier }, (ev) => {
         switch (ev.kind) {
           case 'session':
             if (ev.model) { msg.model = ev.model; if (!msg.kind) s.agents[agent].model = ev.model; }
