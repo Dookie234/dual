@@ -33,10 +33,11 @@ function createApi(coord, host) {
     refreshLimits: (which) => coord.refreshLimits(which),
     connections,
     pickFiles: () => host.pickFiles(),
-    playbook: () => coord.playbookInfo(),
-    importPlaybook: async () => { const p = await host.pickFolder(); return p ? coord.importPlaybook(p) : null; },
-    clearPlaybook: () => coord.setSettings({ uiPlaybook: 'off' }),
-    builtinPlaybook: () => coord.setSettings({ uiPlaybook: '' }),
+    skills: () => coord.skillList(),
+    toggleSkill: (name, on) => coord.toggleSkill(name, on),
+    addSkillFolder: async () => { const p = await host.pickFolder(); if (!p) return null; const names = coord.skills.importFolder(p); return { names, list: coord.skillList() }; },
+    createSkill: (spec) => { const name = coord.skills.create(spec || {}); return { names: [name], list: coord.skillList() }; },
+    removeSkill: (name) => { coord.skills.remove(name); return coord.skillList(); },
     pickFolder: async (id) => {
       const p = await host.pickFolder();
       if (p && id) coord.update(id, { cwd: p });

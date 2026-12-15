@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cable, Cpu, Palette, Users, X, RefreshCw, FolderOpen } from 'lucide-react';
+import { Cable, Cpu, Palette, Users, X, RefreshCw, FolderOpen, Sparkles, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../store';
-import type { AgentId, ConnectionInfo, Settings } from '../types';
+import type { AgentId, ConnectionInfo, Settings, Skill } from '../types';
 import { AgentMark, EASE, EASE_EMPH, Segmented, Switch } from './ui';
 
 const TABS = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'models', label: 'Agents', icon: Cpu },
+  { id: 'skills', label: 'Skills', icon: Sparkles },
   { id: 'collaboration', label: 'Collaboration', icon: Users },
   { id: 'connections', label: 'Connections', icon: Cable },
 ];
@@ -65,29 +66,70 @@ function Connections() {
   );
 }
 
-function PlaybookField() {
-  const [info, setInfo] = useState<{ dir: string; files: string[]; builtin: boolean } | null | undefined>(undefined);
+function SkillsTab() {
+  const [list, setList] = useState<Skill[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const reload = () => window.dual.playbook().then(setInfo).catch(() => setInfo(null));
-  useEffect(() => { reload(); }, []);
-  const apply = async (fn: () => Promise<unknown>) => {
+  const [form, setForm] = useState<{ name: string; description: string; instructions: string } | null>(null);
+  const toast = (l: 'info' | 'error', t: string) => useStore.getState().toast(l, t);
+  useEffect(() => { window.dual.skills().then(setList).catch(() => setList([])); }, []);
+  const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
-    try { const r = await fn(); if (r && typeof r === 'object' && 'appName' in r) useStore.setState({ settings: r as never }); await reload(); }
-    catch (e) { useStore.getState().toast('error', (e as Error).message); }
-    finally { setBusy(false); }
+    try { return await fn(); } catch (e) { toast('error', (e as Error).message); } finally { setBusy(false); }
   };
+  const refreshSettings = () => window.dual.settings({}).then((s) => useStore.setState({ settings: s })).catch(() => {});
+  const toggle = (k: Skill, on: boolean) => run(async () => { setList(await window.dual.toggleSkill(k.name, on)); refreshSettings(); });
+  const addFolder = () => run(async () => {
+    const r = await window.dual.addSkillFolder();
+    if (r) { setList(r.list); refreshSettings(); toast('info', `Added ${r.names.map((n) => '/' + n).join(', ')}`); }
+  });
+  const create = () => run(async () => {
+    const r = await window.dual.createSkill(form!);
+    setList(r.list); setForm(null); refreshSettings(); toast('info', `Created /${r.names[0]}`);
+  });
+  const remove = (k: Skill) => { if (confirm(`Remove the skill "${k.name}"? Its folder will be deleted.`)) run(async () => { setList(await window.dual.removeSkill(k.name)); refreshSettings(); }); };
   return (
-    <Field col label="UI design playbook" hint="Dual ships with a UI playbook (18 guides). When on, both agents read the relevant guides whenever you ask for UI work and follow its rules and roles. You can also use your own folder.">
-      <div className="playbook">
-        <span className={`playbook-state${info ? ' on' : ''}`}>{info === undefined ? 'Checking…' : info ? `On · ${info.builtin ? 'built-in, ' : ''}${info.files.length} guides` : 'Off'}</span>
-        {info && !info.builtin && <span className="playbook-dir mono" title={info.dir}>{info.dir}</span>}
-        <span className="grow" />
-        {info && <button className="btn secondary press" disabled={busy} onClick={() => window.dual.openPath(info.dir)}>Open</button>}
-        <button className="btn secondary press" disabled={busy} onClick={() => apply(() => window.dual.importPlaybook())}>{info ? 'Use my own…' : 'Choose folder…'}</button>
-        {(!info || !info.builtin) && <button className="btn secondary press" disabled={busy} onClick={() => apply(() => window.dual.builtinPlaybook())}>{info ? 'Use built-in' : 'Turn on (built-in)'}</button>}
-        {info && <button className="btn secondary press" disabled={busy} onClick={() => apply(() => window.dual.clearPlaybook())}>Turn off</button>}
+    <>
+      <h3>Skills</h3>
+      <p className="hint" style={{ marginTop: -4 }}>
+        Skills are instructions for a kind of task. Both agents see the list and open a skill when your request fits it, or when you start a message with <span className="mono">/skill-name</span>. A skill is a folder with a <span className="mono">SKILL.md</span> (the same format as Claude Code skills).
+      </p>
+      <div className="skill-actions">
+        <button className="btn secondary press" disabled={busy} onClick={addFolder}><FolderOpen /> Add skill folder…</button>
+        <button className="btn secondary press" disabled={busy || !!form} onClick={() => setForm({ name: '', description: '', instructions: '' })}><Plus /> New skill</button>
       </div>
-    </Field>
+      {form && (
+        <div className="skill-form">
+          <Field col label="Name" hint="Used as /name. Letters, numbers and dashes.">
+            <input className="input mono" value={form.name} placeholder="e.g. roblox-scripting" onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} autoFocus />
+          </Field>
+          <Field col label="When to use it" hint="The agents read this to decide when the skill applies.">
+            <input className="input" value={form.description} placeholder="e.g. Writing or reviewing Luau scripts for Roblox games" onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          </Field>
+          <Field col label="Instructions" hint="What the agents should do or follow (Markdown).">
+            <textarea className="input" rows={7} value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} />
+          </Field>
+          <div className="skill-actions">
+            <button className="btn primary press" disabled={busy || !form.name || !form.description.trim() || !form.instructions.trim()} onClick={create}>Create skill</button>
+            <button className="btn secondary press" disabled={busy} onClick={() => setForm(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      <div className="skill-list">
+        {list === null && <p className="hint">Loading…</p>}
+        {list?.length === 0 && <p className="hint">No skills yet.</p>}
+        {list?.map((k) => (
+          <div key={k.name} className={`skill-row${k.enabled ? '' : ' off'}`}>
+            <div className="skill-main">
+              <div className="skill-name"><span className="mono">/{k.name}</span>{k.builtin && <span className="msg-tag">Built-in</span>}</div>
+              <div className="skill-desc">{k.description}</div>
+            </div>
+            <button className="icon-btn press" title="Open folder" aria-label={`Open ${k.name} folder`} onClick={() => window.dual.openPath(k.dir)}><FolderOpen /></button>
+            {!k.builtin && <button className="icon-btn press" title="Remove" aria-label={`Remove ${k.name}`} disabled={busy} onClick={() => remove(k)}><Trash2 /></button>}
+            <Switch on={k.enabled} onChange={(on) => toggle(k, on)} label={`${k.name} skill`} />
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -121,7 +163,6 @@ export function SettingsModal() {
         <>
           <h3>Agents</h3>
           <p className="hint" style={{ marginTop: -6, marginBottom: 14 }}>Pick models and effort from the model button next to Permissions in the chat box, or with /model and /effort.</p>
-          <PlaybookField />
           <Field col label="Instructions for Claude" hint="Added to Claude's system prompt in every session.">
             <LazyTextarea value={st.instructions.claude} placeholder="e.g. Prefer TypeScript. Keep answers short." onSave={(v) => set({ instructions: { ...st.instructions, claude: v } })} />
           </Field>
@@ -133,6 +174,7 @@ export function SettingsModal() {
           </Field>
         </>
       );
+      case 'skills': return <SkillsTab />;
       case 'collaboration': return (
         <>
           <h3>Collaboration</h3>

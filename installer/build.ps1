@@ -14,9 +14,9 @@ try {
 
   # Only what the installed app needs at runtime (no node_modules: the UI is bundled in dist).
   New-Item -ItemType Directory -Force "$stage\electron", "$stage\build" | Out-Null
-  foreach ($f in 'server', 'api', 'coordinator', 'store', 'providers', 'proc') { Copy-Item "electron\$f.cjs" "$stage\electron\" }
+  foreach ($f in 'server', 'api', 'coordinator', 'store', 'providers', 'proc', 'skills') { Copy-Item "electron\$f.cjs" "$stage\electron\" }
   Copy-Item -Recurse dist "$stage\dist"
-  Copy-Item -Recurse ui-playbook "$stage\ui-playbook"
+  Copy-Item -Recurse skills "$stage\skills"
   Copy-Item build\dual.ico "$stage\build\"
   Copy-Item package.json, README.md $stage
 

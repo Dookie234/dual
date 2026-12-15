@@ -3,7 +3,7 @@ import { ArrowUp, Cpu, Zap, ChevronDown, Lock, Paperclip, PencilLine, ShieldAler
 import { useStore } from '../store';
 import { CLAUDE_EFFORTS, CLAUDE_MODELS, ModelPanel, fastTier, isFast, loadCodexModels, shortModel, useCodexModels } from './ModelPicker';
 import { IMAGE_RE, imageUrl } from '../webapi';
-import type { AgentId, AgentPrefs, Mode, Permission, Settings, Target } from '../types';
+import type { AgentId, AgentPrefs, Mode, Permission, Settings, Skill, Target } from '../types';
 import { AGENT_NAME, MODE_HINT, MODE_LABEL } from '../types';
 import { AgentMark, IconSwap, Logo, MenuItem, Popover } from './ui';
 
@@ -113,12 +113,19 @@ export function Composer({ centered = false }: { centered?: boolean }) {
     }
   };
 
+  // skills for the slash menu (reloaded when settings change, e.g. a skill is added or turned off)
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const settingsVer = useStore((s) => s.settings);
+  useEffect(() => { window.dual.skills().then(setSkills).catch(() => {}); }, [settingsVer]);
+
   // slash suggestions while typing the command word
   const suggestions = useMemo(() => {
     const m = /^\/(\S*)$/.exec(draft);
     if (!m) return [];
-    return COMMANDS.filter((c) => c.cmd.slice(1).startsWith(m[1].toLowerCase()));
-  }, [draft]);
+    const q = m[1].toLowerCase();
+    const sk = skills.filter((k) => k.enabled).map((k) => ({ cmd: '/' + k.name, args: 'request', desc: k.description, skill: true }));
+    return [...COMMANDS.map((c) => ({ ...c, skill: false })), ...sk].filter((c) => c.cmd.slice(1).startsWith(q));
+  }, [draft, skills]);
   useEffect(() => setHl(0), [suggestions.length]);
 
   const ensureSession = async () => activeId || (await useStore.getState().newSession());
@@ -248,13 +255,13 @@ export function Composer({ centered = false }: { centered?: boolean }) {
         onDrop={onDrop}>
         {suggestions.length > 0 && (
           <div className="popover slash-menu" style={{ position: 'absolute', bottom: 'calc(100% + 8px)', left: 0, right: 0 }}>
-            <div className="menu-label">Commands</div>
-            {suggestions.map((c, i) => (
+            {suggestions.map((c, i) => (<div key={c.cmd} style={{ display: 'contents' }}>
+              {(i === 0 || suggestions[i - 1].skill !== c.skill) && <div className="menu-label">{c.skill ? 'Skills' : 'Commands'}</div>}
               <button key={c.cmd} ref={(el) => { if (i === hl && el) el.scrollIntoView({ block: 'nearest' }); }} className={`menu-item${i === hl ? ' hl' : ''}`} onMouseEnter={() => setHl(i)} onClick={() => { setDraft(c.cmd + (c.args ? ' ' : '')); ta.current?.focus(); }}>
                 <span className="cmd">{c.cmd}</span>
                 <span className="slash-desc">{c.desc}</span>{c.args && <span className="slash-args mono">{c.args}</span>}
               </button>
-            ))}
+            </div>))}
           </div>
         )}
         {pendingGoal !== null && (

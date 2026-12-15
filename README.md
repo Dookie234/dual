@@ -7,7 +7,7 @@ Watch **Claude** (Claude Code) and **Codex** (OpenAI Codex CLI) work together in
 - **/goal**: they split the goal (who owns which files), build their parts **in parallel**, then cross-check each other, in rounds, until both confirm it is done. Needs "Can edit".
 - **/loop**: they take turns until the goal is done and both agents confirm it
 - Model + effort picker next to Permissions (and Codex Fast mode), paste images into the chat
-- **Built-in UI design playbook** ([ui-playbook/](ui-playbook/README.md), 18 guides): for UI work both agents read the matching guides (shop, HUD, inventory, hatching, menus, Roblox components...), follow its layering and motion rules, split roles (Claude: visuals and motion, Codex: implementation and testing) and finish with its QA checklist. Not loaded for non-UI requests. Turn it off or use your own folder in Settings → Agents.
+- **Skills**: folders with a `SKILL.md` (same format as Claude Code skills). Both agents see the list and open a skill when a request fits it, or when you start a message with `/skill-name`. Ships with `/ui-design` ([skills/ui-design](skills/ui-design/SKILL.md), 18 UI guides: shop, HUD, inventory, hatching, menus, Roblox components...). Add a skill folder, write a new one, or turn skills on and off in Settings → Skills.
 - Pick who answers first (Claude or Codex); in Manual mode the starter answers, then you choose who goes next
 - Talk to both, or just one (`/claude …`, `/codex …`)
 - **Interrupt** any time: Esc / Stop, or just send a new message to steer

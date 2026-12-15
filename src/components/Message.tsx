@@ -112,6 +112,7 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
           <AgentMark role="user" />
           <span className="who">You</span>
           {m.goal && <span className="msg-tag goal">Goal</span>}
+          {m.skill && <span className="msg-tag skill">/{m.skill}</span>}
           {m.target && m.target !== 'both' && <span className="msg-tag">to {AGENT_NAME[m.target]}</span>}
           <span className="time">{time(m.createdAt)}</span>
         </div>

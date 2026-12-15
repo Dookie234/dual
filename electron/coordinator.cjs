@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { listCodexModels, isImage, runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession } = require('./providers.cjs');
+const { Skills } = require('./skills.cjs');
 
 const NAMES = { claude: 'Claude', codex: 'Codex', user: 'User' };
 const DESC = { claude: "Anthropic's coding agent", codex: "OpenAI's coding agent" };
@@ -18,6 +19,12 @@ class Coordinator {
     this.store = store;
     this.emit = emit;
     this.settings = store.loadSettings();
+    this.skills = new Skills(store.dir);
+    if ('uiPlaybook' in this.settings) { // 0.3.x playbook setting -> ui-design skill
+      const { uiPlaybook, ...rest } = this.settings;
+      this.settings = { ...rest, skillsOff: uiPlaybook === 'off' ? ['ui-design'] : rest.skillsOff || [] };
+      store.saveSettings(this.settings);
+    }
     this.sessions = new Map();
     this.runs = new Map();       // sessionId -> { cancelled, current: { handle, msg } }
     this.side = new Map();       // sessionId -> Set(handle) for /btw
@@ -122,11 +129,14 @@ class Coordinator {
     if (mode) s.mode = mode;
     if (permission) s.permission = permission;
     if (starter) s.starter = starter;
-    if ((s.mode === 'goal' || s.mode === 'loop') && String(text || '').trim()) { s.goal = String(text).trim(); s.loopTurn = 0; s.goalPhase = ''; s.goalPlan = null; }
-    const body = String(text || '').trim();
-    const msg = { id: uid(), role: 'user', text: body, createdAt: Date.now(), status: 'done', attachments, target: s.target, goal: (s.mode === 'goal' || s.mode === 'loop') && s.target === 'both' ? (s.mode === 'goal' ? 'parallel' : 'loop') : undefined };
+    let body = String(text || '').trim();
+    let skill;
+    const sm = /^\/([a-z0-9][a-z0-9-]*)(?:\s+|$)/i.exec(body);
+    if (sm && this.activeSkills().some((k) => k.name === sm[1].toLowerCase())) { skill = sm[1].toLowerCase(); body = body.slice(sm[0].length).trim(); }
+    if ((s.mode === 'goal' || s.mode === 'loop') && body) { s.goal = skill ? `(Use the ${skill} skill.) ${body}` : body; s.loopTurn = 0; s.goalPhase = ''; s.goalPlan = null; }
+    const msg = { id: uid(), role: 'user', text: body, skill, createdAt: Date.now(), status: 'done', attachments, target: s.target, goal: (s.mode === 'goal' || s.mode === 'loop') && s.target === 'both' ? (s.mode === 'goal' ? 'parallel' : 'loop') : undefined };
     s.messages.push(msg);
-    if (s.titleAuto && s.messages.filter((m) => m.role === 'user').length === 1) s.title = autoTitle(text);
+    if (s.titleAuto && s.messages.filter((m) => m.role === 'user').length === 1) s.title = autoTitle(body || String(text || ""));
     this.ensureCwd(s);
     this.touch(s); this.emitMessage(s, msg); this.emitMeta(s); this.emitList();
     this.runLoop(s, s.target === 'both' ? null : s.target);
@@ -191,46 +201,23 @@ class Coordinator {
     return list;
   }
 
-  // ------------------------------------------------------------ UI design playbook
-  playbookDir() {
-    const d = this.settings.uiPlaybook;
-    if (d === 'off') return null;
-    if (d && fs.existsSync(path.join(d, 'README.md'))) return d;
-    const builtin = path.join(__dirname, '..', 'ui-playbook'); // ships with Dual
-    return fs.existsSync(path.join(builtin, 'README.md')) ? builtin : null;
+  // ------------------------------------------------------------ skills
+  skillList() { return this.skills.list(this.settings.skillsOff || []).map(({ name, description, dir, builtin, enabled }) => ({ name, description, dir, builtin, enabled })); }
+  activeSkills() { return this.skills.list(this.settings.skillsOff || []).filter((s) => s.enabled); }
+  toggleSkill(name, on) {
+    const off = new Set(this.settings.skillsOff || []);
+    if (on) off.delete(name); else off.add(name);
+    this.setSettings({ skillsOff: [...off] });
+    return this.skillList();
   }
-
-  playbookText() {
-    const d = this.playbookDir();
-    if (!d) return '';
-    const p = (f) => path.join(d, f);
+  skillsText() {
+    const list = this.activeSkills();
+    if (!list.length) return '';
     return [
-      `UI design playbook: a UI/GUI design playbook is at ${d} (wherever its guides say "ui/", they mean this folder).`,
-      `Whenever the user asks for anything involving UI or GUI design, first read ${p('README.md')}, then always normal-ui.md, motion-ui.md, assets-ui.md and agent-workflow.md, plus only the screen guides its routing table lists for this request (shop, rebirth, inventory/pets, egg hatching, HUD, upgrades, quests, menus, settings, popups/dialogs, feedback/notifications); for Roblox work also roblox-components.md. Do not read the guides for unrelated tasks. Use them when planning, implementing and reviewing.`,
-      'Critical UI rules: never make generic UI just because it is quicker. Keep layout, backdrop, foreground subject, and text/action layers independent. When a product, pet, egg, weapon or similar item is hovered, animate only the isolated foreground subject (subtle lift/scale, easing, highlight, independently animated shadow); the card, background image, text, price, buttons, hitbox and neighbours stay still. If the artwork is one flattened image, ask for separated foreground/background assets or use a static highlight. Keep motion restrained and interruptible, with a reduced-motion mode. Match the existing game\'s identity instead of forcing one theme on every project.',
-      `Roles for UI work: Claude leads visual craftsmanship, hierarchy, artwork and animation; Codex leads implementation quality, architecture, reliability, performance and testing. Both review design and engineering. Exchange proposals, agree on ownership and review each other right here in this Dual conversation (this is what the guides call "the Dual bridge"; do not use bridge tools). Do not rubber-stamp: name concrete problems and fix them.`,
-      `Before calling any UI done, go through ${p('ui-qa.md')} and report what was actually checked. Never claim to have inspected, tested or implemented something you did not. If a guide file is missing, say so.`,
-    ].join(' ');
-  }
-
-  /** Copies a playbook folder (the one with README.md, or its parent containing ui/) into Dual's data folder and turns it on. */
-  importPlaybook(src) {
-    if (!src) return this.settings;
-    let from = src;
-    if (!fs.existsSync(path.join(from, 'README.md')) && fs.existsSync(path.join(from, 'ui', 'README.md'))) from = path.join(from, 'ui');
-    if (!fs.existsSync(path.join(from, 'README.md'))) throw new Error('That folder has no README.md (pick the ui folder of the playbook).');
-    const dest = path.join(this.store.dir, 'ui-playbook');
-    if (path.resolve(from) !== path.resolve(dest)) {
-      fs.rmSync(dest, { recursive: true, force: true });
-      fs.mkdirSync(dest, { recursive: true });
-      for (const f of fs.readdirSync(from)) if (/\.md$/i.test(f) && fs.statSync(path.join(from, f)).isFile()) fs.copyFileSync(path.join(from, f), path.join(dest, f));
-    }
-    return this.setSettings({ uiPlaybook: dest });
-  }
-  playbookInfo() {
-    const d = this.playbookDir();
-    const builtin = path.resolve(path.join(__dirname, '..', 'ui-playbook'));
-    return d ? { dir: d, files: fs.readdirSync(d).filter((f) => /\.md$/i.test(f)), builtin: path.resolve(d) === builtin } : null;
+      'Skills: Dual has skills, folders with instructions for specific kinds of tasks. Available skills:',
+      ...list.map((s) => `- ${s.name}: ${s.description} (instructions: ${s.file})`),
+      'When a request matches a skill\'s description, read its instructions file before planning or answering, and follow it. It may point to more files in its folder: read only the ones it says are relevant. Do not read skills for unrelated requests. When the user names a skill (for example "/ui-design ..."), use that skill. Say briefly which skill you used.',
+    ].join('\n');
   }
 
   /** Saves a pasted/dropped image (data: URL) and returns its file path. */
@@ -414,8 +401,7 @@ class Coordinator {
     const files = unseen.flatMap((m) => m.attachments || []);
     const images = files.filter(isImage);
     const addDirs = [...new Set(files.filter((f) => !isImage(f)).map((f) => path.dirname(f)))];
-    const pb = this.playbookDir();
-    if (pb) addDirs.push(pb); // so Claude may read the guides outside the workspace
+    for (const d of new Set(this.activeSkills().map((k) => path.dirname(k.dir)))) addDirs.push(d); // so Claude may read skills outside the workspace
     const handle = this.startProvider(s, agent, msg, {
       prompt, images, cwd, sessionId: a.sessionId, permission: s.permission || this.settings.permission,
       systemPrompt: this.intro(s, agent), addDirs, key: s.id,
@@ -518,7 +504,7 @@ class Coordinator {
       'Be concise, build on what was already said instead of repeating it, and address the other agent directly when useful.',
       `Working directory: ${s.cwd}. ${perm}`,
       extra ? `Additional instructions from the user: ${extra}` : '',
-      this.playbookText(),
+      this.skillsText(),
     ].filter(Boolean).join(' ');
   }
 
@@ -526,7 +512,8 @@ class Coordinator {
     const parts = msgs.map((m) => {
       const files = (m.attachments || []).filter((a) => !m.text.includes(a));
       const att = files.length ? `\n(Attached: ${files.map((f) => (isImage(f) ? `image ${f} (shown to you)` : f)).join(', ')})` : '';
-      return `[${NAMES[m.role]}${m.status === 'interrupted' ? ' (interrupted)' : ''}]: ${m.text.trim()}${att}`;
+      const sk = m.skill ? `(Use the "${m.skill}" skill for this.) ` : '';
+      return `[${NAMES[m.role]}${m.status === 'interrupted' ? ' (interrupted)' : ''}]: ${sk}${m.text.trim()}${att}`;
     });
     let out = parts.join('\n\n');
     if (out.length > budget) out = '…' + out.slice(out.length - budget);

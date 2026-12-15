@@ -27,6 +27,7 @@ export interface Message {
   group?: string;
   level?: 'info' | 'success' | 'warning';
   goal?: boolean | 'parallel' | 'loop';
+  skill?: string;
   question?: string;
   text: string;
   steps?: Step[];
@@ -74,6 +75,8 @@ export interface SessionSummary {
   id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; running: boolean; preview: string;
 }
 
+export interface Skill { name: string; description: string; dir: string; builtin: boolean; enabled: boolean }
+
 export interface Settings {
   appName: string;
   theme: 'light' | 'dark' | 'system';
@@ -89,7 +92,7 @@ export interface Settings {
   builder: AgentId;
   maxTurns: number;
   goalMaxTurns: number;
-  uiPlaybook: string;
+  skillsOff: string[];
   stopOnFinal: boolean;
   permission: Permission;
   maxCostUsd: number;
@@ -132,10 +135,11 @@ export interface DualApi {
   limits(): Promise<Limits>;
   saveImage(dataUrl: string): Promise<string>;
   codexModels(): Promise<CodexModel[]>;
-  playbook(): Promise<{ dir: string; files: string[]; builtin: boolean } | null>;
-  importPlaybook(): Promise<Settings | null>;
-  clearPlaybook(): Promise<Settings>;
-  builtinPlaybook(): Promise<Settings>;
+  skills(): Promise<Skill[]>;
+  toggleSkill(name: string, on: boolean): Promise<Skill[]>;
+  addSkillFolder(): Promise<{ names: string[]; list: Skill[] } | null>;
+  createSkill(spec: { name: string; description: string; instructions: string }): Promise<{ names: string[]; list: Skill[] }>;
+  removeSkill(name: string): Promise<Skill[]>;
   refreshLimits(which?: 'all' | AgentId): Promise<Limits>;
   pickFiles(): Promise<string[]>;
   pickFolder(id?: string): Promise<string | null>;
