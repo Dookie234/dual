@@ -103,6 +103,7 @@ function claudeParser(onEvent) {
 function claudeArgs(opts) {
   const args = ['--permission-mode', PERMS.claude[opts.permission] || 'default', '--disallowedTools', 'mcp__codex-bridge__ask_codex'];
   if (opts.model) args.push('--model', opts.model);
+  if (opts.effort) args.push('--effort', opts.effort);
   if (opts.systemPrompt) args.push('--append-system-prompt', opts.systemPrompt);
   for (const d of opts.addDirs || []) args.push('--add-dir', d);
   return args;
@@ -128,7 +129,7 @@ class ClaudeSession {
   constructor(key) { this.key = key; this.proc = null; this.sig = null; this.sessionId = null; this.current = null; this.stderr = ''; this.idle = null; }
 
   ensure(opts) {
-    const sig = JSON.stringify({ m: opts.model || '', p: opts.permission, s: opts.systemPrompt || '', c: opts.cwd, d: opts.addDirs || [] });
+    const sig = JSON.stringify({ m: opts.model || '', e: opts.effort || '', p: opts.permission, s: opts.systemPrompt || '', c: opts.cwd, d: opts.addDirs || [] });
     const alive = this.proc && this.proc.exitCode === null && !this.proc.killed;
     if (alive && sig === this.sig && (!opts.sessionId || opts.sessionId === this.sessionId)) return;
     this.close();
@@ -397,7 +398,7 @@ class CodexServer {
         onEvent({ kind: 'session', sessionId: opts.fork ? null : th.threadId, model: th.model });
         if (st.cancelled) return finish();
         const input = [...existingImages(opts.images).map((p) => ({ type: 'localImage', path: p })), { type: 'text', text: opts.prompt }];
-        const r = await this.request('turn/start', { threadId: th.threadId, input });
+        const r = await this.request('turn/start', { threadId: th.threadId, input, ...(opts.model ? { model: opts.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}) });
         st.turnId = st.turnId || r?.turn?.id;
         if (st.cancelled) this.interrupt(st);
       } catch (e) { st.isError = true; finish({ stderr: e.message }); }
@@ -430,6 +431,7 @@ function codexExec(opts, onEvent) {
   if (opts.model) args.push('-m', opts.model);
   if (opts.cwd) args.push('-C', opts.cwd);
   for (const img of existingImages(opts.images)) args.push('-i', img);
+  if (opts.effort) args.push('-c', `model_reasoning_effort="${opts.effort}"`);
   if (opts.sessionId) args.push(opts.fork ? 'fork' : 'resume', opts.sessionId, '-'); else args.push('-');
   const prompt = !opts.sessionId && opts.systemPrompt ? `${opts.systemPrompt}\n\n${opts.prompt}` : opts.prompt;
   const model = opts.model || codexConfiguredModel();
@@ -477,6 +479,23 @@ function runTurn(agent, opts, onEvent) {
   return agent === 'claude' ? claudeTurn(opts, onEvent) : codexTurn(opts, onEvent);
 }
 
+/** Models the user's Codex account can use, with their reasoning-effort levels. */
+async function listCodexModels() {
+  await codexServer.ensure();
+  const out = []; let cursor = null;
+  for (let i = 0; i < 5; i++) {
+    const r = await codexServer.request('model/list', cursor ? { cursor } : {}, 20000);
+    for (const m of r.data || []) {
+      if (m.hidden) continue;
+      out.push({ id: m.model || m.id, name: m.displayName || m.id, description: m.description || '', isDefault: !!m.isDefault,
+        efforts: (m.supportedReasoningEfforts || []).map((e) => ({ value: e.reasoningEffort, description: e.description || '' })),
+        defaultEffort: m.defaultReasoningEffort || null });
+    }
+    cursor = r.nextCursor; if (!cursor) break;
+  }
+  return out;
+}
+
 /** Free read of Codex's 5-hour / weekly limits (no model call). Also warms up the app-server. */
 async function readCodexLimits() {
   try { return await codexServer.rateLimits(); } catch { return null; }
@@ -497,4 +516,4 @@ function readClaudeLimits() {
 function closeSession(key) { const s = claudeSessions.get(key); if (s) { s.close(); claudeSessions.delete(key); } }
 function shutdownAll() { for (const s of claudeSessions.values()) s.close(); claudeSessions.clear(); codexServer.close(); }
 
-module.exports = { isImage, runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession, shutdownAll, codexConfiguredModel, setCodexFallback: (v) => (codexFastPathBroken = v) };
+module.exports = { listCodexModels, isImage, runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession, shutdownAll, codexConfiguredModel, setCodexFallback: (v) => (codexFastPathBroken = v) };

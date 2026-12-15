@@ -7,7 +7,7 @@ import { AgentMark, EASE, EASE_EMPH, Segmented, Switch } from './ui';
 
 const TABS = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'models', label: 'Models', icon: Cpu },
+  { id: 'models', label: 'Agents', icon: Cpu },
   { id: 'collaboration', label: 'Collaboration', icon: Users },
   { id: 'connections', label: 'Connections', icon: Cable },
 ];
@@ -93,14 +93,8 @@ export function SettingsModal() {
       );
       case 'models': return (
         <>
-          <h3>Models</h3>
-          <Field label="Claude model" hint="Alias or full id, e.g. opus, sonnet, haiku. Empty uses your Claude Code default.">
-            <LazyInput value={st.models.claude} list="claude-models" placeholder="CLI default" onSave={(v) => set({ models: { ...st.models, claude: v.trim() } })} />
-          </Field>
-          <datalist id="claude-models"><option value="opus" /><option value="sonnet" /><option value="haiku" /><option value="claude-opus-5-5" /><option value="claude-sonnet-5-5" /><option value="claude-haiku-5-5" /></datalist>
-          <Field label="Codex model" hint="Any model your Codex plan supports. Empty uses the model in ~/.codex/config.toml.">
-            <LazyInput value={st.models.codex} placeholder="CLI default" onSave={(v) => set({ models: { ...st.models, codex: v.trim() } })} />
-          </Field>
+          <h3>Agents</h3>
+          <p className="hint" style={{ marginTop: -6, marginBottom: 14 }}>Pick models and effort from the model button next to Permissions in the chat box, or with /model and /effort.</p>
           <Field col label="Instructions for Claude" hint="Added to Claude's system prompt in every session.">
             <LazyTextarea value={st.instructions.claude} placeholder="e.g. Prefer TypeScript. Keep answers short." onSave={(v) => set({ instructions: { ...st.instructions, claude: v } })} />
           </Field>

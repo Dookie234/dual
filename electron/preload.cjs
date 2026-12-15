@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('dual', {
   settings: call('settings'),
   limits: call('limits'),
   saveImage: call('saveImage'),
+  codexModels: call('codexModels'),
   refreshLimits: call('refreshLimits'),
   connections: call('connections'),
   pickFiles: call('pickFiles'),

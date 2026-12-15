@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { isImage, runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession } = require('./providers.cjs');
+const { listCodexModels, isImage, runTurn, onLimits, readCodexLimits, readClaudeLimits, closeSession } = require('./providers.cjs');
 
 const NAMES = { claude: 'Claude', codex: 'Codex', user: 'User' };
 const DESC = { claude: "Anthropic's coding agent", codex: "OpenAI's coding agent" };
@@ -76,6 +76,7 @@ class Coordinator {
     const s = {
       id: uid(), title: 'New session', titleAuto: true, pinned: false, createdAt: now, updatedAt: now,
       cwd: '', mode: this.settings.mode, target: this.settings.target, permission: this.settings.permission, starter: this.settings.startAgent, goal: '', loopTurn: 0,
+      models: { ...this.settings.models }, efforts: { ...(this.settings.efforts || {}) },
       messages: [],
       agents: { claude: { sessionId: null, seen: 0, model: null, stats: emptyStats() }, codex: { sessionId: null, seen: 0, model: null, stats: emptyStats() } },
       agentState: { claude: { state: 'idle', task: '' }, codex: { state: 'idle', task: '' } },
@@ -88,6 +89,11 @@ class Coordinator {
   update(id, patch) {
     const s = this.get(id);
     for (const k of ['title', 'pinned', 'mode', 'target', 'permission', 'cwd', 'starter', 'goal']) if (k in patch) s[k] = patch[k];
+    // model / effort: per session, and remembered as the default for new sessions (like ChatGPT)
+    for (const k of ['models', 'efforts']) if (patch[k]) {
+      s[k] = { ...this.settings[k], ...s[k], ...patch[k] };
+      this.setSettings({ [k]: { ...this.settings[k], ...patch[k] } });
+    }
     if ('title' in patch) s.titleAuto = false;
     this.store.saveSession(s); this.emitMeta(s); this.emitList();
   }
@@ -176,6 +182,13 @@ class Coordinator {
     const res = await handle.promise.catch((e) => ({ isError: true, stderr: e.message }));
     this.side.get(id).delete(handle);
     this.finishMessage(s, msg, res);
+  }
+
+  async codexModels() {
+    if (this._cxModels && Date.now() - this._cxModels.at < 10 * 60 * 1000) return this._cxModels.list;
+    const list = await listCodexModels();
+    this._cxModels = { at: Date.now(), list };
+    return list;
   }
 
   /** Saves a pasted/dropped image (data: URL) and returns its file path. */
@@ -312,7 +325,9 @@ class Coordinator {
     const started = Date.now();
     msg.startedAt = started;
     try {
-      return runTurn(agent, { ...opts, model: st.models[agent] || undefined }, (ev) => {
+      const model = (s.models ? s.models[agent] : st.models[agent]) || undefined;
+      const effort = (s.efforts ? s.efforts[agent] : st.efforts?.[agent]) || undefined;
+      return runTurn(agent, { ...opts, model, effort }, (ev) => {
         switch (ev.kind) {
           case 'session':
             if (ev.model) { msg.model = ev.model; if (!msg.kind) s.agents[agent].model = ev.model; }

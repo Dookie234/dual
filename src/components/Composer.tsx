@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, ChevronDown, Lock, Paperclip, PencilLine, ShieldAlert, Square, X, Loader2 } from 'lucide-react';
+import { ArrowUp, Cpu, ChevronDown, Lock, Paperclip, PencilLine, ShieldAlert, Square, X, Loader2 } from 'lucide-react';
 import { useStore } from '../store';
+import { CLAUDE_EFFORTS, CLAUDE_MODELS, ModelPanel, loadCodexModels, shortModel, useCodexModels } from './ModelPicker';
 import { IMAGE_RE, imageUrl } from '../webapi';
-import type { AgentId, Mode, Permission, Target } from '../types';
+import type { AgentId, AgentPrefs, Mode, Permission, Settings, Target } from '../types';
 import { AGENT_NAME, MODE_HINT, MODE_LABEL } from '../types';
 import { AgentMark, IconSwap, Logo, MenuItem, Popover } from './ui';
 
@@ -16,6 +17,8 @@ const COMMANDS = [
   { cmd: '/stop', args: '', desc: 'Stop all agents now' },
   { cmd: '/next', args: 'claude|codex', desc: 'Let one agent respond next' },
   { cmd: '/first', args: 'claude|codex', desc: 'Choose who answers first' },
+  { cmd: '/model', args: 'claude|codex <model>', desc: 'Switch model, e.g. /model claude opus' },
+  { cmd: '/effort', args: 'claude|codex <level>', desc: 'Set effort, e.g. /effort codex high' },
   { cmd: '/mode', args: 'collaborate|debate|build|free|manual', desc: 'Switch collaboration mode' },
   { cmd: '/turns', args: 'number', desc: 'Agent turns per message' },
   { cmd: '/edit', args: 'on|off|full', desc: 'File edit permission' },
@@ -39,6 +42,8 @@ export function Composer({ centered = false }: { centered?: boolean }) {
   const setDraft = useStore((s) => s.setDraft);
   const toast = useStore((s) => s.toast);
   const [attachments, setAttachments] = useState<string[]>([]);
+  const codexModels = useCodexModels();
+  const modelBtn = useRef<HTMLButtonElement>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [dragging, setDragging] = useState(false);
 
@@ -66,7 +71,7 @@ export function Composer({ centered = false }: { centered?: boolean }) {
     const files = [...e.dataTransfer.files];
     if (files.length) { e.preventDefault(); if (!files.some((f) => f.type.startsWith('image/'))) toast('info', 'Drop images here, or use the paperclip to attach other files.'); else addImages(files); }
   };
-  const [menu, setMenu] = useState<null | 'agent' | 'mode' | 'perm'>(null);
+  const [menu, setMenu] = useState<null | 'agent' | 'mode' | 'perm' | 'model'>(null);
   const [stopping, setStopping] = useState(false);
   const [hl, setHl] = useState(0);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -88,11 +93,20 @@ export function Composer({ centered = false }: { centered?: boolean }) {
     el.style.height = '0px'; el.style.height = Math.min(el.scrollHeight, 260) + 'px';
   }, [draft]);
 
-  const setOpt = async (patch: { target?: Target; mode?: Mode; permission?: Permission; starter?: AgentId }) => {
-    if (activeId) await window.dual.update(activeId, patch);
-    else {
-      const { starter: st, ...rest } = patch;
-      await useStore.getState().saveSettings({ ...rest, ...(st ? { startAgent: st } : {}) });
+  const models: AgentPrefs = meta?.models ?? settings.models;
+  const efforts: AgentPrefs = meta?.efforts ?? settings.efforts ?? {};
+  const setOpt = async (patch: { target?: Target; mode?: Mode; permission?: Permission; starter?: AgentId; models?: AgentPrefs; efforts?: AgentPrefs }) => {
+    if (activeId) {
+      await window.dual.update(activeId, patch);
+      // picks are also remembered as the default for new chats
+      if (patch.models || patch.efforts) {
+        const cur = useStore.getState().settings!;
+        useStore.setState({ settings: { ...cur, ...(patch.models ? { models: { ...cur.models, ...patch.models } as Settings['models'] } : {}), ...(patch.efforts ? { efforts: { ...cur.efforts, ...patch.efforts } } : {}) } });
+      }
+    } else {
+      const { starter: st, models: m, efforts: e, ...rest } = patch;
+      const cur = useStore.getState().settings!;
+      await useStore.getState().saveSettings({ ...rest, ...(st ? { startAgent: st } : {}), ...(m ? { models: { ...cur.models, ...m } as Settings['models'] } : {}), ...(e ? { efforts: { ...cur.efforts, ...e } } : {}) });
     }
   };
 
@@ -131,6 +145,23 @@ export function Composer({ centered = false }: { centered?: boolean }) {
         if (permission === 'read') toast('info', 'Heads up: agents are read-only. Use /edit on if the goal needs file changes.');
         await setOpt({ mode: 'goal', target: 'both' });
         return sendText(arg, 'both', 'goal');
+      }
+      case 'model': case 'effort': {
+        const [who, val = ''] = arg.split(/\s+/);
+        const a = agentArg(who || '');
+        if (!a) return toast('info', `Usage: /${cmd.toLowerCase()} claude|codex <${cmd.toLowerCase() === 'model' ? 'model' : 'level'}>`);
+        if (cmd.toLowerCase() === 'model') {
+          let id = val.toLowerCase() === 'default' ? '' : val;
+          if (a === 'claude') { const hit = CLAUDE_MODELS.find((m) => m.id && (m.id === id.toLowerCase() || m.name.toLowerCase().startsWith(id.toLowerCase()))); if (hit) id = hit.id; }
+          else { const list = await loadCodexModels(); const hit = list.find((m) => m.id.toLowerCase() === id.toLowerCase() || m.name.toLowerCase() === id.toLowerCase()); if (hit) id = hit.id; else if (id && list.length) return toast('info', `Codex models: ${list.map((m) => m.id).join(', ')}`); }
+          await setOpt({ models: { [a]: id } }); setDraft('');
+          return toast('success', `${AGENT_NAME[a]} model: ${id || 'default'}`);
+        }
+        const lv = val.toLowerCase().replace(/^extra[- ]?high$/, 'xhigh');
+        const allowed = a === 'claude' ? CLAUDE_EFFORTS : ((await loadCodexModels()).find((m) => m.id === models.codex) || (await loadCodexModels()).find((m) => m.isDefault))?.efforts.map((x) => x.value) || [];
+        if (lv && lv !== 'default' && allowed.length && !allowed.includes(lv)) return toast('info', `${AGENT_NAME[a]} effort: ${allowed.join(', ')}`);
+        await setOpt({ efforts: { [a]: lv === 'default' ? '' : lv } }); setDraft('');
+        return toast('success', `${AGENT_NAME[a]} effort: ${lv && lv !== 'default' ? lv : 'default'}`);
       }
       case 'first': {
         const a = agentArg(arg); if (!a) return toast('info', 'Usage: /first claude or /first codex');
@@ -242,6 +273,9 @@ export function Composer({ centered = false }: { centered?: boolean }) {
           <button ref={permBtn} className={`chip-btn press${permission === 'full' ? ' warn' : ''}`} data-open={menu === 'perm'} onClick={() => setMenu(menu === 'perm' ? null : 'perm')} aria-haspopup="menu" title={P.desc}>
             <P.Icon /><span className="lbl">{P.label}</span>
           </button>
+          <button ref={modelBtn} className="chip-btn press" data-open={menu === 'model'} onClick={() => setMenu(menu === 'model' ? null : 'model')} aria-haspopup="dialog" title="Model and effort">
+            <Cpu /><span className="lbl">{(target === 'both' ? (['claude', 'codex'] as AgentId[]) : [target]).map((a) => shortModel(a, models[a], codexModels)).join(' · ')}</span><ChevronDown className="chev" />
+          </button>
           <span className="grow" />
           <button
             className="send press" disabled={btnState === 'idle'}
@@ -275,6 +309,9 @@ export function Composer({ centered = false }: { centered?: boolean }) {
           const I = PERM[p].Icon;
           return <MenuItem key={p} icon={<I className="lead" />} selected={permission === p} desc={PERM[p].desc} onClick={() => { setOpt({ permission: p }); setMenu(null); }}>{PERM[p].label}</MenuItem>;
         })}
+      </Popover>
+      <Popover open={menu === 'model'} onClose={() => setMenu(null)} anchor={modelBtn} width={target === 'both' ? 560 : 300} placement={target === 'both' ? 'top-end' : 'top-start'}>
+        <ModelPanel agents={target === 'both' ? ['claude', 'codex'] : [target]} models={models} efforts={efforts} onChange={(p) => setOpt(p)} />
       </Popover>
       {!centered && <div className="composer-hint">Enter to send · Shift+Enter for a new line · Esc to stop · / for commands</div>}
     </div>

@@ -49,6 +49,8 @@ export interface SessionMeta {
   target: Target;
   permission: Permission;
   starter?: AgentId;
+  models?: AgentPrefs;
+  efforts?: AgentPrefs;
   goal?: string;
   loopTurn?: number;
   running: boolean;
@@ -68,6 +70,7 @@ export interface Settings {
   reducedMotion: boolean;
   density: 'comfortable' | 'compact';
   models: Record<AgentId, string>;
+  efforts: AgentPrefs;
   instructions: Record<AgentId, string>;
   mode: Mode;
   target: Target;
@@ -81,6 +84,9 @@ export interface Settings {
   contextChars: number;
   workspaceRoot: string;
 }
+
+export interface CodexModel { id: string; name: string; description: string; isDefault: boolean; efforts: { value: string; description: string }[]; defaultEffort: string | null }
+export type AgentPrefs = Partial<Record<AgentId, string>>;
 
 export interface LimitWindow { pct: number; resetsAt: number | null }
 export interface AgentLimits { fiveHour: LimitWindow | null; weekly: LimitWindow | null; updatedAt: number }
@@ -101,7 +107,7 @@ export interface DualApi {
   init(): Promise<{ sessions: SessionSummary[]; settings: Settings; platform: string; version: string }>;
   session(id: string): Promise<Session>;
   create(): Promise<Session>;
-  update(id: string, patch: Partial<Pick<SessionMeta, 'title' | 'pinned' | 'mode' | 'target' | 'permission' | 'cwd' | 'starter' | 'goal'>>): Promise<void>;
+  update(id: string, patch: Partial<Pick<SessionMeta, 'title' | 'pinned' | 'mode' | 'target' | 'permission' | 'cwd' | 'starter' | 'goal' | 'models' | 'efforts'>>): Promise<void>;
   remove(id: string): Promise<void>;
   send(id: string, payload: { text: string; target: Target; mode: Mode; attachments: string[]; permission: Permission; starter?: AgentId }): Promise<void>;
   stop(id: string): Promise<void>;
@@ -112,6 +118,7 @@ export interface DualApi {
   connections(): Promise<Record<AgentId, ConnectionInfo>>;
   limits(): Promise<Limits>;
   saveImage(dataUrl: string): Promise<string>;
+  codexModels(): Promise<CodexModel[]>;
   refreshLimits(which?: 'all' | AgentId): Promise<Limits>;
   pickFiles(): Promise<string[]>;
   pickFolder(id?: string): Promise<string | null>;
