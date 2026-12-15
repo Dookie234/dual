@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { DualEvent, Limits, Message, Session, SessionMeta, SessionSummary, Settings } from './types';
+import type { DualEvent, Limits, Message, Session, SessionMeta, SessionSummary, Settings, UpdateStatus } from './types';
 
 export interface Toast { id: number; level: 'info' | 'warning' | 'error' | 'success'; text: string }
 
@@ -13,6 +13,8 @@ interface State {
   toasts: Toast[];
   limits: Limits;
   offline: boolean;
+  update: UpdateStatus | null;
+  version: string;
   ui: { sidebar: boolean; activity: boolean; settingsOpen: boolean; settingsTab: string; search: string; dark: boolean };
   draft: string;
 
@@ -40,13 +42,18 @@ export const useStore = create<State>((set, get) => ({
   toasts: [],
   limits: {},
   offline: false,
+  update: null,
+  version: '',
   ui: { sidebar: wide() >= 900, activity: wide() >= 1200, settingsOpen: false, settingsTab: 'appearance', search: '', dark: false },
   draft: '',
 
   async init() {
     const r = await window.dual.init();
+    // after an automatic update the server comes back as a newer version: load its UI
+    if (get().version && r.version && r.version !== get().version) { location.reload(); return; }
     const dark = await window.dual.theme(r.settings.theme);
-    set({ settings: r.settings, sessions: r.sessions, ready: true, ui: { ...get().ui, dark } });
+    set({ settings: r.settings, sessions: r.sessions, ready: true, version: r.version || '', ui: { ...get().ui, dark } });
+    window.dual.updateStatus?.().then((update) => set({ update })).catch(() => {});
     window.dual.limits().then((limits) => set({ limits: limits || {} })).catch(() => {});
   },
 
@@ -69,6 +76,7 @@ export const useStore = create<State>((set, get) => ({
       }); break;
       case 'toast': get().toast(ev.level, ev.text); break;
       case 'limits': set({ limits: ev.limits }); break;
+      case 'update': set({ update: ev.status }); break;
       case 'connection':
         if (ev.ok && get().offline) { set({ offline: false }); get().init().catch(() => {}); const id = get().activeId; if (id) get().open(id).catch(() => {}); }
         else if (!ev.ok && !get().offline) set({ offline: true });

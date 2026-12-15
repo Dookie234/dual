@@ -10,12 +10,25 @@ const crypto = require('node:crypto');
 const { spawn, execFile } = require('node:child_process');
 const { Store } = require('./store.cjs');
 const { Coordinator } = require('./coordinator.cjs');
+const { Updater } = require('./updater.cjs');
 const { createApi } = require('./api.cjs');
 const { shutdownAll } = require('./providers.cjs');
 
 const ROOT = path.join(__dirname, '..', 'dist');
 const DATA = process.env.DUAL_DATA_DIR || path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'Dual');
-const TOKEN = process.env.DUAL_TOKEN || crypto.randomBytes(24).toString('hex');
+// After an automatic update the new server takes over the old port and token, so the open window
+// simply reconnects (and reloads into the new version) instead of a second window opening.
+const HANDOFF = (() => {
+  if (process.env.DUAL_PORT || process.env.DUAL_TOKEN) return null;
+  try {
+    const f = path.join(process.env.DUAL_DATA_DIR || path.join(process.env.APPDATA || require('node:os').homedir(), 'Dual'), 'update-handoff.json');
+    const h = JSON.parse(fs.readFileSync(f, 'utf8'));
+    fs.unlinkSync(f);
+    if (Date.now() - h.at < 10 * 60 * 1000 && /^[0-9a-f]{48}$/.test(h.token) && Number.isInteger(h.port)) return h;
+  } catch {}
+  return null;
+})();
+const TOKEN = process.env.DUAL_TOKEN || (HANDOFF && HANDOFF.token) || crypto.randomBytes(24).toString('hex');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.json': 'application/json', '.ico': 'image/x-icon' };
 
 const clients = new Set();
@@ -47,6 +60,16 @@ const host = {
 
 let coord = null;
 let api = null;
+let updater = null;
+
+/** Before an update: hand the port and token to the next server, stop the agents cleanly and save everything. */
+async function prepareForUpdate() {
+  coord.blocked = 'Dual is restarting to install an update.'; // no new agent turns from here on
+  fs.writeFileSync(path.join(DATA, 'update-handoff.json'), JSON.stringify({ port: server.address().port, token: TOKEN, at: Date.now() }));
+  const waits = [...coord.runs.keys()].map((id) => coord.stopAndWait(id));
+  await Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, 5000))]);
+  coord.saveAll();
+}
 
 // ------------------------------------------------------------ HTTP
 function readBody(req) {
@@ -123,6 +146,8 @@ function findBrowser() {
 
 function shutdown() {
   if (coord) for (const id of coord.runs.keys()) coord.stop(id);
+  try { coord && coord.saveAll(); } catch {}
+  try { updater && updater.stop(); } catch {}
   try { shutdownAll(); } catch {}
   try { const i = JSON.parse(fs.readFileSync(INSTANCE, 'utf8')); if (i.pid === process.pid) fs.unlinkSync(INSTANCE); } catch {}
   setTimeout(() => process.exit(0), 300);
@@ -190,13 +215,33 @@ function watchLifetime() {
   fs.mkdirSync(DATA, { recursive: true });
   if (!process.env.DUAL_PORT && await reuseRunning()) return process.exit(0);
   coord = new Coordinator(new Store(DATA), emit);
-  api = createApi(coord, host);
-  server.listen(Number(process.env.DUAL_PORT) || 0, '127.0.0.1', () => {
+  updater = new Updater({
+    dataDir: DATA, version: host.version, emit,
+    isBusy: () => coord.runs.size > 0,
+    settings: () => coord.settings,
+    prepareRestart: prepareForUpdate,
+    unblock: () => { coord.blocked = null; },
+    exit: shutdown,
+  });
+  api = createApi(coord, host, updater);
+  const started = () => {
     const port = server.address().port;
     const appUrl = `http://127.0.0.1:${port}/#t=${TOKEN}`;
     if (!process.env.DUAL_PORT) fs.writeFileSync(INSTANCE, JSON.stringify({ pid: process.pid, port, token: TOKEN }));
     console.log(`Dual is running at ${appUrl}`);
-    if (!NO_OPEN) openWindow(appUrl);
+    if (!NO_OPEN) {
+      if (HANDOFF && port === HANDOFF.port) {
+        // the window from before the update reconnects by itself; open one only if it doesn't
+        setTimeout(() => { if (clients.size === 0) openWindow(appUrl); else startIconHelper(); }, 15000);
+      } else openWindow(appUrl);
+    }
     watchLifetime();
+    if (!process.env.DUAL_NO_UPDATE) updater.start();
+  };
+  server.once('listening', started);
+  server.once('error', (e) => {
+    if (HANDOFF && e.code === 'EADDRINUSE') return server.listen(0, '127.0.0.1'); // port taken: a new window instead
+    throw e;
   });
+  server.listen(Number(process.env.DUAL_PORT) || (HANDOFF && HANDOFF.port) || 0, '127.0.0.1');
 })();

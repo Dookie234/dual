@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cable, Cpu, Palette, Users, X, RefreshCw, FolderOpen, Sparkles, Plus, Trash2 } from 'lucide-react';
+import { Cable, Cpu, Palette, Users, X, RefreshCw, FolderOpen, Sparkles, Plus, Trash2, Download } from 'lucide-react';
 import { useStore } from '../store';
 import type { AgentId, ConnectionInfo, Settings, Skill } from '../types';
 import { AgentMark, EASE, EASE_EMPH, Segmented, Switch } from './ui';
@@ -11,6 +11,7 @@ const TABS = [
   { id: 'skills', label: 'Skills', icon: Sparkles },
   { id: 'collaboration', label: 'Collaboration', icon: Users },
   { id: 'connections', label: 'Connections', icon: Cable },
+  { id: 'updates', label: 'Updates', icon: Download },
 ];
 
 function Field({ label, hint, children, col }: { label: string; hint?: string; children: ReactNode; col?: boolean }) {
@@ -133,6 +134,39 @@ function SkillsTab() {
   );
 }
 
+function UpdatesTab() {
+  const st = useStore((s) => s.settings)!;
+  const version = useStore((s) => s.version);
+  const u = useStore((s) => s.update);
+  const save = useStore((s) => s.saveSettings);
+  const busy = !!u && ['checking', 'downloading', 'verifying', 'installing'].includes(u.stage);
+  const status = !u ? '' : u.stage === 'checking' ? 'Checking…'
+    : u.stage === 'downloading' ? `Downloading ${u.targetVersion}…`
+    : u.stage === 'ready' ? `Version ${u.targetVersion} is ready to install.`
+    : u.stage === 'available' ? `Version ${u.targetVersion} is available.`
+    : u.lastChecked ? `Last checked ${new Date(u.lastChecked).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.` : '';
+  const check = () => {
+    if (u && (u.stage === 'ready' || u.stage === 'available')) { useStore.setState({ update: { ...u, visible: true } }); return; }
+    window.dual.updateCheck().catch((e) => useStore.getState().toast('error', (e as Error).message));
+    setUi({ settingsOpen: false });
+  };
+  const setUi = useStore((s) => s.setUi);
+  return (
+    <>
+      <h3>Updates</h3>
+      <Field label="Version" hint={status || 'Dual checks GitHub for a new version every time it opens.'}>
+        <span className="mono" style={{ fontSize: 13 }}>{version || '…'}</span>
+      </Field>
+      <Field label="Install updates automatically" hint="Downloads, verifies and installs new versions when Dual opens. Dual never restarts while an agent is working without asking.">
+        <Switch on={st.autoUpdate !== false} onChange={(v) => save({ autoUpdate: v })} label="Install updates automatically" />
+      </Field>
+      <div style={{ marginTop: 20 }}>
+        <button className="btn secondary press" disabled={busy} onClick={check}><RefreshCw style={busy ? { animation: 'spin 0.9s linear infinite' } : undefined} /> {u && (u.stage === 'ready' || u.stage === 'available') ? 'Show update' : 'Check for updates'}</button>
+      </div>
+    </>
+  );
+}
+
 export function SettingsModal() {
   const open = useStore((s) => s.ui.settingsOpen);
   const tab = useStore((s) => s.ui.settingsTab);
@@ -175,6 +209,7 @@ export function SettingsModal() {
         </>
       );
       case 'skills': return <SkillsTab />;
+      case 'updates': return <UpdatesTab />;
       case 'collaboration': return (
         <>
           <h3>Collaboration</h3>

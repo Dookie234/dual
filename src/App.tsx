@@ -6,6 +6,7 @@ import { Sidebar } from './components/Sidebar';
 import { Conversation } from './components/Conversation';
 import { ActivityPanel } from './components/ActivityPanel';
 import { SettingsModal } from './components/SettingsModal';
+import { UpdateDialog } from './updater/UpdateDialog';
 import { EASE_EMPH, Logo, Toasts } from './components/ui';
 
 function useWidth() {
@@ -16,6 +17,8 @@ function useWidth() {
 
 export default function App() {
   const offline = useStore((s) => s.offline);
+  // while an update installs, the server restarts on purpose: the update dialog explains it instead
+  const updating = useStore((s) => s.update?.visible && s.update.stage === 'installing');
   const ready = useStore((s) => s.ready);
   const settings = useStore((s) => s.settings);
   const ui = useStore((s) => s.ui);
@@ -118,7 +121,8 @@ export default function App() {
         </div>
         <SettingsModal />
         <Toasts />
-        {offline && (
+        <UpdateDialog />
+        {offline && !updating && (
           <div className="offline" role="alertdialog" aria-labelledby="offline-t">
             <div className="offline-card">
               <Loader2 className="offline-spin" />

@@ -93,6 +93,7 @@ export interface Settings {
   maxTurns: number;
   goalMaxTurns: number;
   skillsOff: string[];
+  autoUpdate: boolean;
   stopOnFinal: boolean;
   permission: Permission;
   maxCostUsd: number;
@@ -117,7 +118,34 @@ export type DualEvent =
   | { type: 'toast'; level: 'info' | 'warning' | 'error' | 'success'; text: string }
   | { type: 'system-theme'; dark: boolean }
   | { type: 'limits'; limits: Limits }
-  | { type: 'connection'; ok: boolean };
+  | { type: 'connection'; ok: boolean }
+  | { type: 'update'; status: UpdateStatus };
+
+export type UpdateStage = 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'completed' | 'failed' | 'cancelled';
+/** Reported by the backend updater (electron/updater.cjs); the window only draws it. */
+export interface UpdateStatus {
+  stage: UpdateStage;
+  currentVersion: string;
+  targetVersion?: string;
+  fromVersion?: string;
+  notes?: string[];
+  downloadedBytes?: number;
+  totalBytes?: number;
+  progress?: number;              // 0..1, only when the size is known
+  bytesPerSecond?: number;        // only after a few seconds of steady data
+  estimatedSecondsRemaining?: number;
+  errorMessage?: string;
+  category?: string;
+  details?: string;
+  currentStillAvailable?: boolean;
+  canCancel: boolean;
+  requiresRestart: boolean;
+  visible: boolean;
+  busy?: boolean;                 // an agent is working
+  waitingForIdle?: boolean;       // "restart after current task" chosen
+  trigger?: 'startup' | 'periodic' | 'manual';
+  lastChecked?: number;
+}
 
 export interface DualApi {
   init(): Promise<{ sessions: SessionSummary[]; settings: Settings; platform: string; version: string }>;
@@ -135,6 +163,14 @@ export interface DualApi {
   limits(): Promise<Limits>;
   saveImage(dataUrl: string): Promise<string>;
   codexModels(): Promise<CodexModel[]>;
+  updateStatus(): Promise<UpdateStatus | null>;
+  updateCheck(): Promise<UpdateStatus>;
+  updateDownload(): Promise<UpdateStatus>;
+  updateInstall(when: 'now' | 'after'): Promise<UpdateStatus>;
+  updateCancel(): Promise<UpdateStatus>;
+  updateLater(): Promise<UpdateStatus>;
+  updateDismiss(): Promise<UpdateStatus>;
+  updateRetry(): Promise<UpdateStatus>;
   skills(): Promise<Skill[]>;
   toggleSkill(name: string, on: boolean): Promise<Skill[]>;
   addSkillFolder(): Promise<{ names: string[]; list: Skill[] } | null>;

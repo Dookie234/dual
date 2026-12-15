@@ -8,6 +8,7 @@ Watch **Claude** (Claude Code) and **Codex** (OpenAI Codex CLI) work together in
 - **/loop**: they take turns until the goal is done and both agents confirm it
 - Model + effort picker next to Permissions (and Codex Fast mode), paste images into the chat
 - **Skills**: folders with a `SKILL.md` (same format as Claude Code skills). Both agents see the list and open a skill when a request fits it, or when you start a message with `/skill-name`. Ships with `/ui-design` ([skills/ui-design](skills/ui-design/SKILL.md), 18 UI guides: shop, HUD, inventory, hatching, menus, Roblox components...). Add a skill folder, write a new one, or turn skills on and off in Settings → Skills.
+- **Automatic updates**: every time Dual opens it checks this repository's latest release, downloads the installer, verifies its SHA-256 against the checksum GitHub publishes, and installs it (the old version is kept and restored if anything fails). The window reconnects to the new version by itself. Dual never restarts while an agent is working without asking. Turn it off in Settings → Updates.
 - Pick who answers first (Claude or Codex); in Manual mode the starter answers, then you choose who goes next
 - Talk to both, or just one (`/claude …`, `/codex …`)
 - **Interrupt** any time: Esc / Stop, or just send a new message to steer

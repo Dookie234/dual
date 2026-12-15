@@ -73,6 +73,8 @@ class Coordinator {
   }
   toast(level, text) { this.emit({ type: 'toast', level, text }); }
   touch(s) { s.updatedAt = Date.now(); this.store.saveSession(s); }
+  /** Writes every open session to disk now (before quitting or restarting). */
+  saveAll() { for (const s of this.sessions.values()) { try { this.store.saveSession(s, true); } catch {} } }
 
   get(id) { const s = this.sessions.get(id); if (!s) throw new Error('Session not found'); return s; }
   full(id) { const s = this.get(id); return { ...this.meta(s), messages: s.messages }; }
@@ -236,6 +238,7 @@ class Coordinator {
 
   // ------------------------------------------------------------ orchestration
   runLoop(s, single, singleInstruction) {
+    if (this.blocked) return this.toast('info', this.blocked);
     const run = { cancelled: false, active: new Set() };
     run.done = this.loop(s, run, single, singleInstruction)
       .catch((e) => this.toast('error', e.message))

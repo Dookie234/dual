@@ -14,7 +14,7 @@ async function connections() {
 }
 
 /** host: { pickFiles(), pickFolder(), openPath(p), theme(mode) -> dark, platform, version, emit } */
-function createApi(coord, host) {
+function createApi(coord, host, updater) {
   return {
     init: () => ({ sessions: coord.list(), settings: coord.settings, platform: process.platform, version: host.version }),
     session: (id) => coord.full(id),
@@ -33,6 +33,14 @@ function createApi(coord, host) {
     refreshLimits: (which) => coord.refreshLimits(which),
     connections,
     pickFiles: () => host.pickFiles(),
+    updateStatus: () => (updater ? updater.get() : null),
+    updateCheck: () => updater.check('manual'),
+    updateDownload: () => updater.download({ visible: true, trigger: 'manual' }),
+    updateInstall: (when) => updater.install(when === 'after' ? 'after' : 'now'),
+    updateCancel: () => updater.cancel(),
+    updateLater: () => updater.later(),
+    updateDismiss: () => updater.dismiss(),
+    updateRetry: () => updater.retry(),
     skills: () => coord.skillList(),
     toggleSkill: (name, on) => coord.toggleSkill(name, on),
     addSkillFolder: async () => { const p = await host.pickFolder(); if (!p) return null; const names = coord.skills.importFolder(p); return { names, list: coord.skillList() }; },

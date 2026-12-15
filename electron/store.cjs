@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = {
   maxCostUsd: 0,              // 0 = no limit (Claude reports cost; Codex does not)
   contextChars: 12000,        // max characters of other messages passed per turn
   workspaceRoot: '',          // default parent folder for new session workspaces
+  autoUpdate: true,           // download and install updates from GitHub automatically
   skillsOff: [],              // names of skills the user turned off
 };
 

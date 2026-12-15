@@ -14,7 +14,8 @@ try {
 
   # Only what the installed app needs at runtime (no node_modules: the UI is bundled in dist).
   New-Item -ItemType Directory -Force "$stage\electron", "$stage\build" | Out-Null
-  foreach ($f in 'server', 'api', 'coordinator', 'store', 'providers', 'proc', 'skills') { Copy-Item "electron\$f.cjs" "$stage\electron\" }
+  # every server module (main/preload are Electron-only); a hand-kept list once missed a new file
+  Get-ChildItem electron -Filter *.cjs | Where-Object { $_.Name -notin 'main.cjs', 'preload.cjs' } | Copy-Item -Destination "$stage\electron\"
   Copy-Item -Recurse dist "$stage\dist"
   Copy-Item -Recurse skills "$stage\skills"
   # Helper that gives the app window a sharp taskbar icon (Edge only offers 16 px).
@@ -38,6 +39,9 @@ try {
     "$PSScriptRoot\DualSetup.cs"
   if ($LASTEXITCODE -ne 0) { throw 'csc failed' }
   Remove-Item $zip
+  # checksum next to the installer: Dual's updater checks it (GitHub also publishes one per asset)
+  $hash = (Get-FileHash "$out\DualSetup.exe" -Algorithm SHA256).Hash.ToLower()
+  [IO.File]::WriteAllText("$out\DualSetup.exe.sha256", "$hash  DualSetup.exe`n")
   Write-Host "Built $out\DualSetup.exe ($([math]::Round((Get-Item "$out\DualSetup.exe").Length / 1MB, 1)) MB)"
 } finally {
   Pop-Location

@@ -4,6 +4,8 @@
 //   DualSetup.exe --uninstall     remove Dual (your sessions in %APPDATA%\Dual are kept)
 // Options: --desktop (also a desktop icon), --no-bridge (skip the MCP bridge),
 //          --remove-bridge (with --uninstall), --yes (no questions), --no-pause
+//          --update --result <file>: unattended update started by Dual itself (no window, keeps the
+//          old version if anything fails, writes the outcome as JSON to <file>, then reopens Dual)
 // Written for the C# 5 compiler that ships with Windows (.NET Framework 4.x).
 
 using System;
@@ -20,20 +22,24 @@ using Microsoft.Win32;
 
 class DualSetup
 {
-    const string Version = "0.4.2";
+    const string Version = "0.5.0";
     const string ClaudeServerName = "codex-bridge";   // bridge name inside Claude Code
     const string CodexServerName  = "claude-bridge";  // bridge name inside Codex
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Dual";
     const int MinNodeMajor = 20;
 
-    static bool yes;
+    static bool yes, updateMode, swapped;
+    static string resultFile;
 
     static int Main(string[] args)
     {
         bool ownNode = false, uninstall = false, noPause = false, desktop = false, noBridge = false, removeBridge = false;
-        foreach (string a in args)
+        for (int i = 0; i < args.Length; i++)
         {
+            string a = args[i];
             string s = a.ToLowerInvariant().TrimStart('-', '/');
+            if (s == "update") { updateMode = true; yes = true; noPause = true; noBridge = true; continue; }
+            if (s == "result" && i + 1 < args.Length) { resultFile = args[++i]; continue; }
             if (s == "uninstall" || s == "u") uninstall = true;
             else if (s == "no-pause") noPause = true;
             else if (s == "desktop") desktop = true;
@@ -55,6 +61,8 @@ class DualSetup
         {
             errors++;
             Fail("\n  Error: " + ex.Message);
+            bool restored = Rollback();
+            if (updateMode) { WriteResult(false, restored || !swappedEver ? "install" : "partial", ex.Message); RelaunchDual(); }
         }
 
         if (!noPause)
@@ -94,20 +102,31 @@ class DualSetup
         Step("Installing Dual");
         Directory.CreateDirectory(dir);
         string app = AppDir();
-        if (Directory.Exists(app)) Directory.Delete(app, true);
-        Directory.CreateDirectory(app);
+        // Unpack next to the old version first, then swap folders, so a failure never leaves a half-installed app.
+        string fresh = app + ".new", previous = app + ".old";
+        if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+        Directory.CreateDirectory(fresh);
         using (Stream res = Resource("dual-app.zip"))
         using (ZipArchive zip = new ZipArchive(res, ZipArchiveMode.Read))
         {
             foreach (ZipArchiveEntry e in zip.Entries)
             {
-                string target = Path.GetFullPath(Path.Combine(app, e.FullName.Replace('/', '\\')));
-                if (!target.StartsWith(app + "\\", StringComparison.OrdinalIgnoreCase)) continue; // never write outside
+                string target = Path.GetFullPath(Path.Combine(fresh, e.FullName.Replace('/', '\\')));
+                if (!target.StartsWith(fresh + "\\", StringComparison.OrdinalIgnoreCase)) continue; // never write outside
                 if (e.FullName.EndsWith("/")) { Directory.CreateDirectory(target); continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
                 e.ExtractToFile(target, true);
             }
         }
+        StopIconHelper(app);
+        // an earlier update was interrupted between the two renames: the backup is the only working copy
+        if (!Directory.Exists(app) && Directory.Exists(previous)) Retry(delegate { Directory.Move(previous, app); });
+        if (Directory.Exists(previous)) try { Directory.Delete(previous, true); } catch { }
+        bool hadOld = Directory.Exists(app);
+        if (hadOld) Retry(delegate { Directory.Move(app, previous); });
+        try { Retry(delegate { Directory.Move(fresh, app); }); }
+        catch { if (hadOld) Retry(delegate { Directory.Move(previous, app); }); throw; }
+        swapped = hadOld; // the backup stays until every remaining step has succeeded (see Rollback)
         // versioned file name: Windows caches shortcut icons by path, so a new name shows a changed icon right away
         foreach (string old in Directory.GetFiles(dir, "dual*.ico")) try { File.Delete(old); } catch { }
         string icon = Path.Combine(dir, "dual-" + Version + ".ico");
@@ -125,7 +144,7 @@ class DualSetup
         }
 
         // 3. shortcuts + Apps & features entry
-        bool wantDesktop = desktop || Ask("Also put a Dual icon on the desktop?", false);
+        bool wantDesktop = desktop || File.Exists(DesktopLink()) || (!updateMode && Ask("Also put a Dual icon on the desktop?", false));
         Step("Adding Dual to the Start menu");
         string conhost = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "conhost.exe");
         string arguments = "--headless \"" + node + "\" \"" + Path.Combine(app, @"electron\server.cjs") + "\"";
@@ -153,6 +172,9 @@ class DualSetup
         }
         Ok("done");
 
+        // every required step worked: the backup of the previous version is no longer needed
+        if (swapped) { try { Directory.Delete(previous, true); } catch { } swapped = false; }
+
         // 4. MCP bridge (lets Claude and Codex call each other from their own CLIs too)
         if (noBridge) Info("Skipping the Claude <-> Codex MCP bridge (--no-bridge).");
         else errors += InstallBridge(claude, codex);
@@ -166,7 +188,8 @@ class DualSetup
         Console.WriteLine();
         if (errors == 0) Ok("Dual is installed.");
         else Warn("Dual is installed, with " + errors + " problem(s) above.");
-        if (Ask("Open Dual now?", true)) Process.Start(new ProcessStartInfo(StartMenuLink()) { UseShellExecute = true });
+        if (updateMode) { WriteResult(true, null, null); RelaunchDual(); }
+        else if (Ask("Open Dual now?", true)) Process.Start(new ProcessStartInfo(StartMenuLink()) { UseShellExecute = true });
         return errors;
     }
 
@@ -204,6 +227,69 @@ class DualSetup
         return 0;
     }
 
+    // ================================================================== update mode helpers
+    delegate void Action0();
+    static void Retry(Action0 a)
+    {
+        for (int i = 0; ; i++)
+        {
+            try { a(); return; }
+            catch (IOException) { if (i >= 20) throw; }
+            catch (UnauthorizedAccessException) { if (i >= 20) throw; }
+            System.Threading.Thread.Sleep(500); // a file may still be in use for a moment
+        }
+    }
+
+    /** The taskbar-icon helper runs from app\build; it exits with Dual, but make sure before swapping folders. */
+    static bool swappedEver;
+    /** Puts the previous version back if the new one was already swapped in. True when it was restored. */
+    static bool Rollback()
+    {
+        if (!swapped) return false;
+        swappedEver = true;
+        string app = AppDir(), previous = app + ".old", failed = app + ".failed";
+        try
+        {
+            if (Directory.Exists(failed)) Directory.Delete(failed, true);
+            Retry(delegate { Directory.Move(app, failed); });
+            Retry(delegate { Directory.Move(previous, app); });
+            try { Directory.Delete(failed, true); } catch { }
+            swapped = false;
+            Warn("The previous version of Dual was restored.");
+            return true;
+        }
+        catch (Exception e) { Fail("Could not restore the previous version: " + e.Message); return false; }
+    }
+
+    static void StopIconHelper(string app)
+    {
+        foreach (Process p in Process.GetProcessesByName("DualIcon"))
+        {
+            try
+            {
+                string f = p.MainModule.FileName;
+                if (f.StartsWith(app + "\\", StringComparison.OrdinalIgnoreCase) && !p.WaitForExit(3000)) { p.Kill(); p.WaitForExit(3000); }
+            }
+            catch { }
+        }
+    }
+
+    static string Json(string v) { return v == null ? "null" : "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ") + "\""; }
+    static void WriteResult(bool ok, string category, string error)
+    {
+        if (resultFile == null) return;
+        try
+        {
+            File.WriteAllText(resultFile, "{\"ok\":" + (ok ? "true" : "false") + ",\"version\":" + Json(Version) + ",\"category\":" + Json(category)
+                + ",\"error\":" + Json(error) + ",\"at\":" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds + "}");
+        }
+        catch { }
+    }
+    static void RelaunchDual()
+    {
+        try { if (File.Exists(StartMenuLink())) Process.Start(new ProcessStartInfo(StartMenuLink()) { UseShellExecute = true }); } catch { }
+    }
+
     // ================================================================== running instance
     static void StopRunningDual()
     {
@@ -214,6 +300,14 @@ class DualSetup
         Process p;
         try { p = Process.GetProcessById(int.Parse(m.Groups[1].Value)); } catch { return; } // not running
         if (!string.Equals(p.ProcessName, "node", StringComparison.OrdinalIgnoreCase)) return; // pid reused by something else
+        if (updateMode)
+        {
+            // Dual started this installer and is quitting by itself; never kill its process tree (that includes us)
+            Step("Waiting for Dual to close");
+            if (!p.WaitForExit(20000)) { try { p.Kill(); p.WaitForExit(5000); } catch { } }
+            Ok("done");
+            return;
+        }
         Warn("Dual is running. It has to close first (a running agent turn will be stopped).");
         if (!Ask("Close Dual now?", true)) throw new Exception("Close Dual, then run setup again.");
         Step("Closing Dual");
