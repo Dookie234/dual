@@ -66,7 +66,12 @@ function Steps({ steps, live }: { steps: Step[]; live: boolean }) {
   );
 }
 
-const clean = (t: string) => t.replace(/\n?[ \t]*\[(FINAL|GOAL COMPLETE)\][ \t]*\s*$/, '').trimEnd();
+const clean = (t: string) => t
+  .replace(/\[PLAN\][\s\S]*?(\[\/PLAN\]|$)/gi, '')
+  .replace(/\[NO AGREEMENT\]/gi, '')
+  .replace(/\n?[ \t]*\[(FINAL|GOAL COMPLETE)\][ \t]*\s*$/, '')
+  .trimEnd();
+const PHASE_LABEL = { plan: 'Plan', build: 'Build', check: 'Cross-check' } as const;
 
 function time(t: number) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 
@@ -74,6 +79,23 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
   const [showMeta, setShowMeta] = useState(false);
   const live = m.status === 'streaming';
   const enter = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.32, ease: EASE } };
+
+  if (m.kind === 'plan' && m.plan) {
+    return (
+      <motion.div className="plan-card" {...enter} role="note" aria-label={`Plan for round ${m.round}`}>
+        <div className="plan-head"><ListChecks /><span>Plan{m.round && m.round > 1 ? ` · round ${m.round}` : ''}</span><span className="plan-sub">building in parallel</span></div>
+        <div className="plan-grid">
+          {(['claude', 'codex'] as const).map((a) => (
+            <div className="plan-part" key={a}>
+              <div className="plan-who"><AgentMark role={a} size={12} />{AGENT_NAME[a]}</div>
+              <div className="plan-task">{m.plan![a].task}</div>
+              <div className="plan-files">{m.plan![a].files.map((f) => <code key={f}>{f}</code>)}</div>
+            </div>
+          ))}
+        </div>
+      </motion.div>
+    );
+  }
 
   if (m.kind === 'note') {
     return (
@@ -128,6 +150,7 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
         <AgentMark role={m.role} />
         <span className="who">{AGENT_NAME[m.role]}</span>
         {m.model && <span className="model">{m.model}</span>}
+        {m.phase && <span className="msg-tag">{m.round ? `R${m.round} · ` : ''}{PHASE_LABEL[m.phase]}</span>}
         <span className="time">{time(m.createdAt)}</span>
         {!live && m.status !== 'error' && (
           <div className="msg-actions">

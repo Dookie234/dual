@@ -8,8 +8,8 @@ import { AGENT_NAME, MODE_HINT, MODE_LABEL } from '../types';
 import { AgentMark, IconSwap, Logo, MenuItem, Popover } from './ui';
 
 const COMMANDS = [
-  { cmd: '/goal', args: 'what should be done', desc: 'Loop until the goal is done and both agents agree' },
-  { cmd: '/loop', args: 'what should be done', desc: 'Same as /goal' },
+  { cmd: '/goal', args: 'what should be done', desc: 'Split it, build in parallel, cross-check until done (needs Can edit)' },
+  { cmd: '/loop', args: 'what should be done', desc: 'Take turns until the goal is done and both agents agree' },
   { cmd: '/btw', args: '[claude|codex] question', desc: 'Side question in a private fork. Does not interrupt.' },
   { cmd: '/claude', args: 'message', desc: 'Send to Claude only' },
   { cmd: '/codex', args: 'message', desc: 'Send to Codex only' },
@@ -27,8 +27,8 @@ const COMMANDS = [
   { cmd: '/new', args: '', desc: 'Start a new session' },
   { cmd: '/settings', args: '', desc: 'Open settings' },
 ];
-const MODES: Mode[] = ['collaborate', 'debate', 'build-review', 'free', 'manual', 'goal'];
-const MODE_ALIAS: Record<string, Mode> = { collaborate: 'collaborate', collab: 'collaborate', debate: 'debate', build: 'build-review', review: 'build-review', 'build-review': 'build-review', free: 'free', manual: 'manual', goal: 'goal', loop: 'goal' };
+const MODES: Mode[] = ['collaborate', 'debate', 'build-review', 'free', 'manual', 'goal', 'loop'];
+const MODE_ALIAS: Record<string, Mode> = { collaborate: 'collaborate', collab: 'collaborate', debate: 'debate', build: 'build-review', review: 'build-review', 'build-review': 'build-review', free: 'free', manual: 'manual', goal: 'goal', parallel: 'goal', loop: 'loop' };
 const PERM: Record<Permission, { label: string; desc: string; Icon: typeof Lock }> = {
   read: { label: 'Read only', desc: 'Agents can read and run safe commands', Icon: Lock },
   edit: { label: 'Can edit', desc: 'Agents can edit files in the workspace', Icon: PencilLine },
@@ -123,10 +123,14 @@ export function Composer({ centered = false }: { centered?: boolean }) {
 
   const ensureSession = async () => activeId || (await useStore.getState().newSession());
 
-  const sendText = async (text: string, t: Target = target, m: Mode = mode) => {
+  const [pendingGoal, setPendingGoal] = useState<string | null>(null);
+  const sendText = async (text: string, t: Target = target, m: Mode = mode, perm: Permission = permission) => {
+    // parallel /goal writes files at the same time: ask before running it read-only
+    if (m === 'goal' && t === 'both' && perm === 'read') { setPendingGoal(text); return; }
+    setPendingGoal(null);
     const id = await ensureSession();
     setDraft(''); setAttachments([]);
-    await window.dual.send(id, { text, target: t, mode: m, attachments, permission, starter });
+    await window.dual.send(id, { text, target: t, mode: m, attachments, permission: perm, starter });
   };
 
   const runCommand = async (raw: string) => {
@@ -143,11 +147,16 @@ export function Composer({ centered = false }: { centered?: boolean }) {
         const id = await ensureSession(); setDraft('');
         return window.dual.btw(id, agent, q);
       }
-      case 'goal': case 'loop': {
-        if (!arg) { await setOpt({ mode: 'goal', target: 'both' }); setDraft(''); return toast('success', 'Goal mode: describe the goal and send. They loop until it is done.'); }
-        if (permission === 'read') toast('info', 'Heads up: agents are read-only. Use /edit on if the goal needs file changes.');
+      case 'goal': {
+        if (!arg) { await setOpt({ mode: 'goal', target: 'both' }); setDraft(''); return toast('success', 'Goal mode: describe the goal and send. They split it, build in parallel and cross-check until done.'); }
         await setOpt({ mode: 'goal', target: 'both' });
         return sendText(arg, 'both', 'goal');
+      }
+      case 'loop': {
+        if (!arg) { await setOpt({ mode: 'loop', target: 'both' }); setDraft(''); return toast('success', 'Loop mode: describe the goal and send. They take turns until it is done.'); }
+        if (permission === 'read') toast('info', 'Heads up: agents are read-only. Use /edit on if the goal needs file changes.');
+        await setOpt({ mode: 'loop', target: 'both' });
+        return sendText(arg, 'both', 'loop');
       }
       case 'model': case 'effort': {
         const [who, val = ''] = arg.split(/\s+/);
@@ -246,6 +255,14 @@ export function Composer({ centered = false }: { centered?: boolean }) {
                 <span className="slash-desc">{c.desc}</span>{c.args && <span className="slash-args mono">{c.args}</span>}
               </button>
             ))}
+          </div>
+        )}
+        {pendingGoal !== null && (
+          <div className="goal-confirm" role="alertdialog" aria-label="Parallel goal needs edit permission">
+            <ShieldAlert />
+            <span className="txt"><b>/goal needs Can edit.</b> Both agents write their own files at the same time; on Read only they can't build anything.</span>
+            <button className="btn primary press" onClick={async () => { const t = pendingGoal; await setOpt({ permission: 'edit' }); await sendText(t, 'both', 'goal', 'edit'); }}>Switch to Can edit and start</button>
+            <button className="btn secondary press" onClick={() => { setDraft(pendingGoal); setPendingGoal(null); }}>Cancel</button>
           </div>
         )}
         {attachments.length > 0 && (

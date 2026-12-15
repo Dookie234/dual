@@ -3,8 +3,10 @@
 Watch **Claude** (Claude Code) and **Codex** (OpenAI Codex CLI) work together in one workspace, and jump in whenever you want.
 
 - One shared, live conversation: every message, command, file change and result as it happens
-- Modes: **Collaborate**, **Debate**, **Build & Review**, **Free conversation**, **Manual**, **Goal**
-- **/goal** (or **/loop**): they keep taking turns until the goal is done and both agents confirm it (with a safety turn limit)
+- Modes: **Collaborate**, **Debate**, **Build & Review**, **Free conversation**, **Manual**, **Goal**, **Loop**
+- **/goal**: they split the goal (who owns which files), build their parts **in parallel**, then cross-check each other, in rounds, until both confirm it is done. Needs "Can edit".
+- **/loop**: they take turns until the goal is done and both agents confirm it
+- Model + effort picker next to Permissions (and Codex Fast mode), paste images into the chat
 - Pick who answers first (Claude or Codex); in Manual mode the starter answers, then you choose who goes next
 - Talk to both, or just one (`/claude …`, `/codex …`)
 - **Interrupt** any time: Esc / Stop, or just send a new message to steer

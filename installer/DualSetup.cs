@@ -20,7 +20,7 @@ using Microsoft.Win32;
 
 class DualSetup
 {
-    const string Version = "0.2.3";
+    const string Version = "0.3.0";
     const string ClaudeServerName = "codex-bridge";   // bridge name inside Claude Code
     const string CodexServerName  = "claude-bridge";  // bridge name inside Codex
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Dual";

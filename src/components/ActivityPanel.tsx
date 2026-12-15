@@ -7,7 +7,7 @@ import { AgentMark, AnimatedNumber, EASE, fmtDuration } from './ui';
 import { Ring, leftPct, resetIn } from './Usage';
 
 const STATE_LABEL: Record<AgentStateName, string> = {
-  idle: 'Idle', waiting: 'Waiting', generating: 'Generating', reviewing: 'Reviewing', completed: 'Completed', failed: 'Connection failed',
+  idle: 'Idle', waiting: 'Waiting', planning: 'Planning', generating: 'Generating', reviewing: 'Reviewing', completed: 'Completed', failed: 'Connection failed',
 };
 
 function deriveState(agent: AgentId, raw: AgentStateName | undefined, msgs: Message[], running: boolean): AgentStateName {
@@ -101,7 +101,7 @@ export function ActivityPanel({ overlay }: { overlay: boolean }) {
           <dl className="kv">
             <dt>Messages</dt><dd><AnimatedNumber value={visible.filter((m) => !m.kind).length} /></dd>
             <dt>Mode</dt><dd>{meta.target === 'both' ? MODE_LABEL[meta.mode] : `${AGENT_NAME[meta.target]} only`}</dd>
-            <dt>Turn limit</dt><dd>{settings.maxTurns} per message</dd>
+            <dt>Turn limit</dt><dd>{meta.mode === 'goal' ? `${settings.goalMaxTurns} rounds` : meta.mode === 'loop' ? `${settings.goalMaxTurns} turns` : `${settings.maxTurns} per message`}</dd>
             <dt>Status</dt><dd>{meta.running ? 'Running' : 'Idle'}</dd>
           </dl>
           <div className="panel-title" style={{ marginTop: 8 }}>

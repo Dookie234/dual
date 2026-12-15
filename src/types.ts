@@ -1,9 +1,9 @@
 export type AgentId = 'claude' | 'codex';
 export type Role = AgentId | 'user' | 'system';
-export type Mode = 'collaborate' | 'debate' | 'build-review' | 'free' | 'manual' | 'goal';
+export type Mode = 'collaborate' | 'debate' | 'build-review' | 'free' | 'manual' | 'goal' | 'loop';
 export type Target = 'both' | AgentId;
 export type Permission = 'read' | 'edit' | 'full';
-export type AgentStateName = 'idle' | 'waiting' | 'generating' | 'reviewing' | 'completed' | 'failed';
+export type AgentStateName = 'idle' | 'waiting' | 'planning' | 'generating' | 'reviewing' | 'completed' | 'failed';
 
 export interface Step {
   id: string;
@@ -14,12 +14,19 @@ export interface Step {
   status: 'running' | 'done' | 'error' | 'cancelled';
 }
 
+export interface GoalPart { task: string; files: string[] }
+export type GoalPlan = Record<AgentId, GoalPart>;
+
 export interface Message {
   id: string;
   role: Role;
-  kind?: 'btw' | 'note';
+  kind?: 'btw' | 'note' | 'plan';
+  plan?: GoalPlan;
+  round?: number;
+  phase?: 'plan' | 'build' | 'check';
+  group?: string;
   level?: 'info' | 'success' | 'warning';
-  goal?: boolean;
+  goal?: boolean | 'parallel' | 'loop';
   question?: string;
   text: string;
   steps?: Step[];
@@ -54,6 +61,8 @@ export interface SessionMeta {
   tiers?: AgentPrefs;
   goal?: string;
   loopTurn?: number;
+  goalPhase?: '' | 'planning' | 'building' | 'checking';
+  goalPlan?: GoalPlan | null;
   running: boolean;
   agents: Record<AgentId, { sessionId: string | null; model: string | null; stats: AgentStats }>;
   agentState: Record<AgentId, { state: AgentStateName; task: string }>;
@@ -133,7 +142,7 @@ declare global { interface Window { dual: DualApi } }
 
 export const AGENT_NAME: Record<Role, string> = { claude: 'Claude', codex: 'Codex', user: 'You', system: 'Dual' };
 export const MODE_LABEL: Record<Mode, string> = {
-  collaborate: 'Collaborate', debate: 'Debate', 'build-review': 'Build & Review', free: 'Free conversation', manual: 'Manual', goal: 'Goal',
+  collaborate: 'Collaborate', debate: 'Debate', 'build-review': 'Build & Review', free: 'Free conversation', manual: 'Manual', goal: 'Goal', loop: 'Loop',
 };
 export const MODE_HINT: Record<Mode, string> = {
   collaborate: 'Both work toward one combined result',
@@ -141,5 +150,6 @@ export const MODE_HINT: Record<Mode, string> = {
   'build-review': 'One builds, the other reviews',
   free: 'Take turns up to the turn limit',
   manual: 'Starter answers, then you pick who goes next',
-  goal: 'Loop until the goal is done and both agree',
+  goal: 'Split the work, build in parallel, cross-check until done',
+  loop: 'Take turns until the goal is done and both agree',
 };

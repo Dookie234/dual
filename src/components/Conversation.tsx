@@ -52,13 +52,34 @@ function EmptyState() {
   );
 }
 
+const PHASE: Record<string, string> = { planning: 'Planning', building: 'Building', checking: 'Cross-check' };
+
 function GoalBar({ meta, max }: { meta: SessionMeta; max: number }) {
+  const parallel = meta.mode === 'goal';
+  const plan = meta.goalPlan;
+  const doing = (a: AgentId) => {
+    const st = meta.agentState?.[a];
+    if (meta.goalPhase === 'building' && plan) return st?.state === 'generating' ? plan[a].task : 'Done, waiting';
+    return st && st.state !== 'idle' && st.state !== 'waiting' ? st.task || 'Working' : 'Waiting';
+  };
   return (
-    <motion.div className="goal-bar" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.22, ease: EASE }} role="status">
-      <span className="lbl"><Target />Goal</span>
+    <motion.div className={`goal-bar${parallel ? ' parallel' : ''}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.22, ease: EASE }} role="status">
+      <div className="goal-top">
+      <span className="lbl"><Target />{parallel ? 'Goal' : 'Loop'}</span>
       <span className="txt" title={meta.goal}>{meta.goal}</span>
-      <span className="turn">turn {meta.loopTurn || 1} / {max}</span>
-      <button className="btn btn-secondary press" onClick={() => window.dual.stop(meta.id)}><Square fill="currentColor" style={{ width: 10, height: 10 }} />Stop</button>
+      {parallel && meta.goalPhase && <span className="phase">{PHASE[meta.goalPhase]}</span>}
+      <span className="turn">{parallel ? 'round' : 'turn'} {meta.loopTurn || 1} / {max}</span>
+      <button className="btn secondary press" onClick={() => window.dual.stop(meta.id)}><Square fill="currentColor" style={{ width: 10, height: 10 }} />Stop</button>
+      </div>
+      {parallel && meta.goalPhase && (
+        <div className="goal-agents">
+          {(['claude', 'codex'] as AgentId[]).map((a) => (
+            <span key={a} className={`goal-agent${meta.agentState?.[a]?.state && !['idle', 'waiting'].includes(meta.agentState[a].state) ? ' on' : ''}`} title={doing(a)}>
+              <AgentMark role={a} size={11} /><span>{doing(a)}</span>
+            </span>
+          ))}
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -75,6 +96,18 @@ function ManualBar({ id }: { id: string }) {
 }
 
 const EMPTY: Message[] = [];
+
+/** Parallel build turns (same group) are shown side by side. */
+function groupParallel(list: Message[]): (Message | Message[])[] {
+  const out: (Message | Message[])[] = [];
+  for (const m of list) {
+    const last = out[out.length - 1];
+    if (m.group && Array.isArray(last) && last[0].group === m.group) last.push(m);
+    else if (m.group) out.push([m]);
+    else out.push(m);
+  }
+  return out.map((x) => (Array.isArray(x) && x.length === 1 ? x[0] : x));
+}
 
 export function Conversation() {
   const activeId = useStore((s) => s.activeId);
@@ -111,7 +144,11 @@ export function Conversation() {
     <>
       <div className="convo" ref={scroller} onScroll={onScroll}>
         <div className="convo-inner" role="log" aria-live="polite">
-          {visible.map((m) => (
+          {groupParallel(visible).map((m) => Array.isArray(m) ? (
+            <div className="parallel-row" key={m[0].group}>
+              {m.map((x) => <MessageView key={x.id} m={x} onRegenerate={regenerate} canRegenerate={false} />)}
+            </div>
+          ) : (
             <MessageView key={m.id} m={m} onRegenerate={regenerate} canRegenerate={m.id === lastAgentId && !meta?.running} />
           ))}
         </div>
@@ -127,7 +164,7 @@ export function Conversation() {
               </motion.button>
             )}
           </AnimatePresence>
-          <AnimatePresence>{meta && meta.mode === 'goal' && meta.running && meta.goal && <GoalBar key="goal" meta={meta} max={settings?.goalMaxTurns || 30} />}</AnimatePresence>
+          <AnimatePresence>{meta && (meta.mode === 'goal' || meta.mode === 'loop') && meta.running && meta.goal && <GoalBar key="goal" meta={meta} max={settings?.goalMaxTurns || 30} />}</AnimatePresence>
           {meta && meta.mode === 'manual' && meta.target === 'both' && !meta.running && messages.some((m) => m.role === 'claude' || m.role === 'codex') && <ManualBar id={activeId} />}
           <Composer />
         </div>

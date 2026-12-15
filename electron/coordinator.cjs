@@ -122,9 +122,9 @@ class Coordinator {
     if (mode) s.mode = mode;
     if (permission) s.permission = permission;
     if (starter) s.starter = starter;
-    if (s.mode === 'goal' && String(text || '').trim()) { s.goal = String(text).trim(); s.loopTurn = 0; }
+    if ((s.mode === 'goal' || s.mode === 'loop') && String(text || '').trim()) { s.goal = String(text).trim(); s.loopTurn = 0; s.goalPhase = ''; s.goalPlan = null; }
     const body = String(text || '').trim();
-    const msg = { id: uid(), role: 'user', text: body, createdAt: Date.now(), status: 'done', attachments, target: s.target, goal: s.mode === 'goal' && s.target === 'both' ? true : undefined };
+    const msg = { id: uid(), role: 'user', text: body, createdAt: Date.now(), status: 'done', attachments, target: s.target, goal: (s.mode === 'goal' || s.mode === 'loop') && s.target === 'both' ? (s.mode === 'goal' ? 'parallel' : 'loop') : undefined };
     s.messages.push(msg);
     if (s.titleAuto && s.messages.filter((m) => m.role === 'user').length === 1) s.title = autoTitle(text);
     this.ensureCwd(s);
@@ -152,7 +152,7 @@ class Coordinator {
 
   stop(id) {
     const run = this.runs.get(id);
-    if (run) { run.cancelled = true; run.current?.handle.cancel(); }
+    if (run) { run.cancelled = true; for (const c of run.active) c.handle.cancel(); }
     for (const h of this.side.get(id) || []) h.cancel();
   }
   async stopAndWait(id) {
@@ -207,11 +207,12 @@ class Coordinator {
 
   // ------------------------------------------------------------ orchestration
   runLoop(s, single, singleInstruction) {
-    const run = { cancelled: false, current: null };
+    const run = { cancelled: false, active: new Set() };
     run.done = this.loop(s, run, single, singleInstruction)
       .catch((e) => this.toast('error', e.message))
       .finally(() => {
         if (this.runs.get(s.id) === run) this.runs.delete(s.id);
+        s.goalPhase = '';
         s.agentState = { claude: { state: 'idle', task: '' }, codex: { state: 'idle', task: '' } };
         this.touch(s); this.emitMeta(s); this.emitList();
       });
@@ -227,7 +228,8 @@ class Coordinator {
     const b = other(a);
     // Manual: the chosen starter answers, then you pick who goes next.
     if (s.mode === 'manual') { await this.turn(s, run, a, 'Respond to the latest message(s).'); return; }
-    if (s.mode === 'goal') return this.goalLoop(s, run, a, b);
+    if (s.mode === 'loop') return this.goalLoop(s, run, a, b);
+    if (s.mode === 'goal') return this.parallelGoal(s, run, a, b);
 
     const max = Math.max(1, Math.min(20, Number(st.maxTurns) || 4));
     for (let t = 0; t < max; t++) {
@@ -271,6 +273,76 @@ class Coordinator {
     this.addNote(s, `Paused after ${max} turns (the safety limit) without both agents confirming the goal. Send a message to keep going.`, 'warning');
   }
 
+  /** /goal: plan together -> build in parallel -> cross-check, in rounds, until both confirm. */
+  async parallelGoal(s, run, a, b) {
+    const st = this.settings;
+    const maxRounds = Math.max(1, Math.min(200, Number(st.goalMaxTurns) || 30));
+    const goal = s.goal || [...s.messages].reverse().find((m) => m.role === 'user')?.text || '';
+    const phase = (p, plan) => { s.goalPhase = p; if (plan !== undefined) s.goalPlan = plan; this.emitMeta(s); };
+    const budgetHit = () => {
+      if (!(st.maxCostUsd > 0)) return false;
+      const cost = s.agents.claude.stats.costUsd + s.agents.codex.stats.costUsd;
+      if (cost < st.maxCostUsd) return false;
+      this.addNote(s, `Stopped: session cost ${cost.toFixed(2)} reached the ${st.maxCostUsd} budget.`, 'warning');
+      return true;
+    };
+
+    for (let round = 1; round <= maxRounds; round++) {
+      if (run.cancelled) return;
+      s.loopTurn = round;
+
+      // 1. plan: starter proposes, the other confirms (or refuses)
+      phase('planning', null);
+      this.setState(s, a, 'planning', 'Planning the split');
+      const p1 = await this.turn(s, run, a, planInstruction(goal, a, round, null), false, { phase: 'plan', round });
+      if (run.cancelled || !p1 || p1.status !== 'done') return;
+      this.setState(s, b, 'planning', 'Reviewing the plan');
+      const p2 = await this.turn(s, run, b, planInstruction(goal, b, round, p1.plan || null), false, { phase: 'plan', round });
+      if (run.cancelled || !p2 || p2.status !== 'done') return;
+      const plan = !p2.noAgreement && p2.plan && p1.plan ? p2.plan : null;
+      if (!plan) {
+        this.addNote(s, p2.noAgreement ? 'Claude and Codex did not agree on a split, so they continue taking turns (/loop).' : 'No clear plan came back, so they continue taking turns (/loop).', 'warning');
+        s.mode = 'loop'; this.emitMeta(s);
+        return this.goalLoop(s, run, a, b);
+      }
+      this.addPlan(s, plan, round);
+      if (budgetHit()) return;
+
+      // 2. build both parts at the same time
+      phase('building', plan);
+      const group = uid();
+      s.agentState.claude = { state: 'generating', task: plan.claude.task };
+      s.agentState.codex = { state: 'generating', task: plan.codex.task };
+      this.emitMeta(s);
+      const built = await Promise.all(['claude', 'codex'].map((ag) =>
+        this.turn(s, run, ag, buildInstruction(goal, ag, plan, round), false, { phase: 'build', round, group })
+          .then((m) => { if (!run.cancelled) { s.agentState[ag] = { state: 'waiting', task: '' }; this.emitMeta(s); } return m; })));
+      if (run.cancelled) return;
+      if (built.every((m) => !m || m.status !== 'done')) { this.addNote(s, 'Both agents failed to build their part. Stopped.', 'warning'); return; }
+      if (budgetHit()) return;
+
+      // 3. cross-check: each reviews the other's part, one at a time
+      phase('checking', plan);
+      const verdict = {};
+      for (const ag of [a, b]) {
+        if (run.cancelled) return;
+        this.setState(s, ag, 'reviewing', `Checking ${NAMES[other(ag)]}'s part`);
+        const m = await this.turn(s, run, ag, checkInstruction(goal, ag, plan, round), false, { phase: 'check', round });
+        if (run.cancelled || !m || m.status !== 'done') return;
+        verdict[ag] = !!m.goalDone;
+      }
+      if (verdict.claude && verdict.codex) { this.addNote(s, `Goal complete. Both agents confirmed it after ${round} round${round === 1 ? '' : 's'}.`, 'success'); return; }
+      if (budgetHit()) return;
+      if (round < maxRounds) this.addNote(s, `Round ${round} done: ${verdict.claude || verdict.codex ? `only ${NAMES[verdict.claude ? 'claude' : 'codex']} thinks it is complete` : 'not complete yet'}. Starting round ${round + 1}.`);
+    }
+    this.addNote(s, `Paused after ${maxRounds} rounds (the safety limit) without both agents confirming the goal. Send a message to keep going.`, 'warning');
+  }
+
+  addPlan(s, plan, round) {
+    const m = { id: uid(), role: 'system', kind: 'plan', plan, round, text: '', createdAt: Date.now(), status: 'done' };
+    s.messages.push(m); this.emitMessage(s, m); this.touch(s);
+  }
+
   addNote(s, text, level = 'info') {
     const m = { id: uid(), role: 'system', kind: 'note', level, text, createdAt: Date.now(), status: 'done' };
     s.messages.push(m); this.emitMessage(s, m); this.touch(s);
@@ -282,15 +354,17 @@ class Coordinator {
     this.emitMeta(s);
   }
 
-  async turn(s, run, agent, instruction, retried = false) {
+  async turn(s, run, agent, instruction, retried = false, extra = {}) {
     const a = s.agents[agent];
     const cwd = this.ensureCwd(s);
-    const unseen = s.messages.slice(a.seen).filter((m) => m.role !== agent && !m.kind && !m.superseded && m.status !== 'error');
+    let upto = s.messages.findIndex((m, i) => i >= a.seen && m.status === 'streaming' && m.role !== agent && !m.kind);
+    if (upto < 0) upto = s.messages.length;
+    const unseen = s.messages.slice(a.seen, upto).filter((m) => m.role !== agent && !m.kind && !m.superseded && m.status !== 'error');
     const prompt = this.buildPrompt(s, agent, unseen, instruction, !a.sessionId);
     const seenBefore = a.seen;
-    a.seen = s.messages.length;
+    a.seen = upto;
 
-    const msg = { id: uid(), role: agent, text: '', steps: [], status: 'streaming', createdAt: Date.now(), model: a.model || this.settings.models[agent] || null, meta: {} };
+    const msg = { id: uid(), role: agent, text: '', steps: [], status: 'streaming', createdAt: Date.now(), model: a.model || this.settings.models[agent] || null, meta: {}, ...extra };
     s.messages.push(msg);
     if (s.agentState[agent].state === 'idle') this.setState(s, agent, 'generating', instruction);
     this.emitMessage(s, msg);
@@ -303,16 +377,17 @@ class Coordinator {
       systemPrompt: this.intro(s, agent), addDirs, key: s.id,
     });
     if (!handle) return msg;
-    run.current = { handle, msg };
+    const entry = { handle, msg };
+    run.active.add(entry);
     const res = await handle.promise.catch((e) => ({ isError: true, stderr: e.message }));
-    run.current = null;
+    run.active.delete(entry);
 
     // A resumed session can vanish (deleted, other machine). Start fresh once, with full context.
     if (!res.cancelled && a.sessionId && !retried && !msg.text && /no conversation found|not found|could not find/i.test(res.stderr || '') ) {
       s.messages.splice(s.messages.indexOf(msg), 1);
       this.emitFull(s);
       a.sessionId = null; a.seen = 0;
-      return this.turn(s, run, agent, instruction, true);
+      return this.turn(s, run, agent, instruction, true, extra);
     }
     if (res.isError && !msg.text && !res.cancelled) a.seen = seenBefore;
     if (res.sessionId) a.sessionId = res.sessionId;
@@ -358,6 +433,11 @@ class Coordinator {
 
   finishMessage(s, msg, res) {
     if (FINAL_RE.test(msg.text)) { msg.final = true; msg.text = msg.text.replace(FINAL_RE, '').trimEnd(); }
+    if (GOAL_RE.test(msg.text)) { msg.goalDone = true; msg.text = msg.text.replace(GOAL_RE, '').trimEnd(); }
+    const plan = parsePlan(msg.text);
+    if (plan) msg.plan = plan;
+    if (/\[NO AGREEMENT\]/i.test(msg.text)) msg.noAgreement = true;
+    if (plan || msg.noAgreement) msg.text = msg.text.replace(/\[PLAN\][\s\S]*?(\[\/PLAN\]|$)/gi, '').replace(/\[NO AGREEMENT\]/gi, '').replace(/\n{3,}/g, '\n\n').trim();
     if (GOAL_RE.test(msg.text)) { msg.goalDone = true; msg.text = msg.text.replace(GOAL_RE, '').trimEnd(); }
     msg.meta.durationMs = Date.now() - (msg.startedAt || msg.createdAt);
     for (const st of msg.steps) if (st.status === 'running') st.status = res.cancelled ? 'cancelled' : 'done';
@@ -440,6 +520,30 @@ function modeInstruction(mode, agent, t, max, isA, stopOnFinal) {
   }
 }
 
+const fileList = (f) => f.map((x) => `\`${x}\``).join(', ');
+
+function planInstruction(goal, agent, round, proposed) {
+  const o = NAMES[other(agent)];
+  const format = `End your message with exactly this block (one line per agent; files as paths or globs, comma separated; no file may appear in both lines):
+[PLAN]
+claude: <Claude's task> | files: <files Claude owns>
+codex: <Codex's task> | files: <files Codex owns>
+[/PLAN]`;
+  const again = round > 1 ? ` This is round ${round}: the last round was not complete, so plan only what is still missing or broken (see the cross-check messages).` : '';
+  if (!proposed) return `Goal mode (parallel), planning. Goal: "${goal}".${again} You and ${o} will build at the SAME TIME in the same folder, so split the work into two parts with separate files. Keep this turn short: the split, who owns which files, and how the parts connect (names, IDs, function signatures, file paths). Do not write the code yet. ${format}`;
+  return `Goal mode (parallel), planning. Goal: "${goal}".${again} ${o} proposed a split (above). Keep this turn short. If it works for you, confirm it and repeat the plan block (you may fix overlaps or unclear interfaces). If you cannot agree, explain why and write [NO AGREEMENT] instead of a block. Do not write the code yet. ${format}`;
+}
+
+function buildInstruction(goal, agent, plan, round) {
+  const o = other(agent);
+  return `Goal mode (parallel), build phase, round ${round}. Goal: "${goal}". Your part: ${plan[agent].task}. You own these files: ${fileList(plan[agent].files)}. ${NAMES[o]} is building its part RIGHT NOW in the same folder and owns: ${fileList(plan[o].files)}. Do NOT create, edit or delete ${NAMES[o]}'s files. Follow the interfaces you agreed on. Do the real work now (create and edit your files). When done, reply with a short summary of what you built and how it connects to ${NAMES[o]}'s part.`;
+}
+
+function checkInstruction(goal, agent, plan, round) {
+  const o = other(agent);
+  return `Goal mode (parallel), cross-check, round ${round}. Goal: "${goal}". Both parts are built. Review ${NAMES[o]}'s part (${fileList(plan[o].files)}) and check that it fits together with yours: open the real files, check names, paths and interfaces match, and run what can be run. Fix anything that doesn't fit together (now you may edit any file, keep changes small). Then say clearly whether the whole goal is complete. If it is fully done and working, end your message with the exact line [GOAL COMPLETE]. If not, list what is missing.`;
+}
+
 function goalInstruction(goal, agent, t, claimed, max) {
   const o = NAMES[other(agent)];
   const done = 'When, and only when, the goal is fully achieved and verified, end your message with the exact line [GOAL COMPLETE].';
@@ -459,6 +563,24 @@ function autoTitle(text) {
 
 const FINAL_RE = /\n?[ \t]*\[FINAL\][ \t]*\s*$/;
 const GOAL_RE = /\n?[ \t]*\[GOAL COMPLETE\][ \t]*\s*$/;
+
+/** Reads the [PLAN] block: one "agent: task | files: a, b" line per agent. */
+function parsePlan(text) {
+  const blocks = [...String(text || '').matchAll(/\[PLAN\]([\s\S]*?)\[\/PLAN\]/gi)];
+  if (!blocks.length) return null;
+  const body = blocks[blocks.length - 1][1];
+  const plan = {};
+  for (const line of body.split('\n')) {
+    const m = /^\s*[-*]?\s*\**(claude|codex)\**\s*:\s*(.+?)\s*\|\s*files?\s*:\s*(.+?)\s*$/i.exec(line);
+    if (!m) continue;
+    const files = m[3].split(/[,;]\s*|\s+(?=\S+\.\w+)/).map((x) => x.trim().replace(/^`|`$/g, '')).filter(Boolean);
+    plan[m[1].toLowerCase()] = { task: m[2].trim(), files };
+  }
+  if (!plan.claude || !plan.codex || !plan.claude.files.length || !plan.codex.files.length) return null;
+  const mine = new Set(plan.claude.files.map((x) => x.toLowerCase()));
+  if (plan.codex.files.some((x) => mine.has(x.toLowerCase()))) return null; // overlapping ownership
+  return plan;
+}
 
 function stripUndef(o) { const r = {}; for (const k in o) if (o[k] !== undefined) r[k] = o[k]; return r; }
 
