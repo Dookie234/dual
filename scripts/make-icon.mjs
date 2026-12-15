@@ -12,7 +12,8 @@ const HALO = 1;
 const INK = [23, 23, 23];
 const PAPER = [255, 255, 255];
 
-function sample(x, y) {
+// At small sizes the ring and white edge are kept at least ~1.5 px / 1 px wide so they stay crisp.
+function sample(x, y, RING, HALO) {
   const db = Math.hypot(x - B.x, y - B.y);
   if (db <= RADIUS) return db >= RADIUS - RING ? INK : PAPER;
   const da = Math.hypot(x - A.x, y - A.y);
@@ -22,12 +23,13 @@ function sample(x, y) {
 }
 
 function render(size) {
+  const ring = Math.max(RING, (1.5 * 32) / size), halo = Math.max(HALO, 32 / size);
   const ss = 8; // 8x8 supersampling for smooth edges
   const px = Buffer.alloc(size * size * 4);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     let r = 0, g = 0, b = 0, a = 0;
     for (let sj = 0; sj < ss; sj++) for (let si = 0; si < ss; si++) {
-      const c = sample(((i + (si + 0.5) / ss) / size) * 32, ((j + (sj + 0.5) / ss) / size) * 32);
+      const c = sample(((i + (si + 0.5) / ss) / size) * 32, ((j + (sj + 0.5) / ss) / size) * 32, ring, halo);
       if (c) { r += c[0]; g += c[1]; b += c[2]; a++; }
     }
     const o = (j * size + i) * 4, n = ss * ss;
@@ -61,7 +63,8 @@ function png(size) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const sizes = [16, 24, 32, 48, 64, 256];
+// Every size Windows asks for at 100-200% scaling, so it never has to stretch one.
+const sizes = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256];
 const images = sizes.map(png);
 const head = Buffer.alloc(6 + 16 * sizes.length);
 head.writeUInt16LE(0, 0); head.writeUInt16LE(1, 2); head.writeUInt16LE(sizes.length, 4);
@@ -76,4 +79,8 @@ sizes.forEach((s, i) => {
 fs.mkdirSync('build', { recursive: true });
 fs.writeFileSync('build/dual.ico', Buffer.concat([head, ...images]));
 fs.writeFileSync('build/icon.png', png(512));
-console.log('wrote build/dual.ico', sizes.join(','), '+ build/icon.png 512');
+// Sharp PNG favicons for the app window (the taskbar icon of the Edge app window comes from these).
+const FAV = [16, 24, 32, 48, 64, 96, 128, 192, 256];
+fs.mkdirSync('public/icons', { recursive: true });
+for (const s of FAV) fs.writeFileSync(`public/icons/icon-${s}.png`, png(s));
+console.log('wrote build/dual.ico', sizes.join(','), '+ build/icon.png 512 + public/icons', FAV.join(','));
