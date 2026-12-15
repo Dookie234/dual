@@ -10,7 +10,7 @@ import { AgentMark, IconSwap, Logo, MenuItem, Popover } from './ui';
 const COMMANDS = [
   { cmd: '/goal', args: 'what should be done', desc: 'Split it, build in parallel, cross-check until done (needs Can edit)' },
   { cmd: '/loop', args: 'what should be done', desc: 'Take turns until the goal is done and both agents agree' },
-  { cmd: '/btw', args: '[claude|codex] question', desc: 'Side question in a private fork. Does not interrupt.' },
+  { cmd: '/btw', args: 'claude|codex question', desc: 'Side question in a private fork. Does not interrupt.' },
   { cmd: '/claude', args: 'message', desc: 'Send to Claude only' },
   { cmd: '/codex', args: 'message', desc: 'Send to Codex only' },
   { cmd: '/both', args: 'message', desc: 'Send to both agents' },
@@ -147,7 +147,7 @@ export function Composer({ centered = false }: { centered?: boolean }) {
     switch ((cmd || '').toLowerCase()) {
       case 'btw': {
         const [first, ...more] = arg.split(/\s+/);
-        const named = agentArg(first || '');
+        const named = agentArg((first || '').replace(/^[\[(<@]+|[\])>:,]+$/g, '')); // also [codex], @codex, codex:
         const agent: AgentId = named || (target === 'codex' ? 'codex' : 'claude');
         const q = (named ? more.join(' ') : arg).trim();
         if (!q) return toast('info', 'Usage: /btw [claude|codex] your question');
