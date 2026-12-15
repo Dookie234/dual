@@ -22,7 +22,7 @@ using Microsoft.Win32;
 
 class DualSetup
 {
-    const string Version = "0.5.3";
+    const string Version = "0.5.4";
     const string ClaudeServerName = "codex-bridge";   // bridge name inside Claude Code
     const string CodexServerName  = "claude-bridge";  // bridge name inside Codex
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Dual";
@@ -184,7 +184,13 @@ class DualSetup
         if (swapped) { try { Directory.Delete(previous, true); } catch { } swapped = false; }
 
         // 4. MCP bridge (lets Claude and Codex call each other from their own CLIs too)
-        if (noBridge) Info("Skipping the Claude <-> Codex MCP bridge (--no-bridge).");
+        if (noBridge && updateMode)
+        {
+            // automatic update: leave the CLI configs alone, but bring an installed bridge script up to date
+            string bs = Path.Combine(BridgeDir(), "bridge.ps1");
+            if (File.Exists(bs)) try { using (Stream res = Resource("bridge.ps1")) using (FileStream f = File.Create(bs)) res.CopyTo(f); Ok("Bridge script updated"); } catch (Exception e) { Warn("Bridge script not updated: " + e.Message); }
+        }
+        else if (noBridge) Info("Skipping the Claude <-> Codex MCP bridge (--no-bridge).");
         else errors += InstallBridge(claude, codex);
 
         // 5. check what Dual needs at runtime

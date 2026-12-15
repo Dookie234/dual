@@ -103,9 +103,15 @@ function Invoke-Codex($a) {
   $sandbox = if ($a.sandbox) { [string]$a.sandbox } else { 'read-only' }
   $argv = @('exec', '--json', '--skip-git-repo-check',
             '-c', 'approval_policy="never"',
-            '-c', "sandbox_mode=`"$sandbox`"",
-            # child Codex must not call back into Claude through this bridge
-            '-c', 'mcp_servers.claude-bridge.enabled=false')
+            '-c', "sandbox_mode=`"$sandbox`"")
+  # The child Codex must not call back into Claude through this bridge. Only switch it off when Codex
+  # actually has it: overriding a server that isn't configured creates an empty entry, and Codex then
+  # refuses to start ("invalid transport in mcp_servers.claude-bridge").
+  $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+  $codexCfg = Join-Path $codexHome 'config.toml'
+  if ((Test-Path $codexCfg) -and (Select-String -Path $codexCfg -Pattern '^\s*\[mcp_servers\.claude-bridge\]' -Quiet)) {
+    $argv += @('-c', 'mcp_servers.claude-bridge.enabled=false')
+  }
   if ($a.model) { $argv += @('-m', [string]$a.model) }
   if ($a.cwd)   { $argv += @('-C', [string]$a.cwd) }
   if ($a.session_id) { $argv += @('resume', [string]$a.session_id, '-') } else { $argv += '-' }
