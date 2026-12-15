@@ -22,7 +22,7 @@ using Microsoft.Win32;
 
 class DualSetup
 {
-    const string Version = "0.5.1";
+    const string Version = "0.5.2";
     const string ClaudeServerName = "codex-bridge";   // bridge name inside Claude Code
     const string CodexServerName  = "claude-bridge";  // bridge name inside Codex
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Dual";
@@ -49,7 +49,15 @@ class DualSetup
             else if (s == "yes" || s == "y" || s == "quiet") { yes = true; noPause = true; }
         }
 
-        Console.OutputEncoding = Encoding.UTF8;
+        // In --update mode there is no console window (output goes to a log file): console calls must not throw.
+        try { Console.OutputEncoding = Encoding.UTF8; } catch { }
+        AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e)
+        {
+            if (!updateMode) return;
+            bool restored = Rollback(); // last resort: never leave Dual closed and half-installed
+            WriteResult(false, restored || !swappedEver ? "install" : "partial", Convert.ToString(e.ExceptionObject));
+            RelaunchDual();
+        };
         try { Console.Title = "Dual setup"; } catch { }
         Title("Dual " + Version + (uninstall ? "  -  uninstall" : "  -  setup"));
         int errors = 0;
@@ -633,7 +641,9 @@ class DualSetup
     static void Fail(string s)  { Color(ConsoleColor.Red, s + "\n"); }
     static void Color(ConsoleColor c, string s)
     {
-        ConsoleColor old = Console.ForegroundColor;
-        Console.ForegroundColor = c; Console.Write(s); Console.ForegroundColor = old;
+        ConsoleColor old = ConsoleColor.Gray;
+        try { old = Console.ForegroundColor; Console.ForegroundColor = c; } catch { }
+        Console.Write(s);
+        try { Console.ForegroundColor = old; } catch { }
     }
 }
