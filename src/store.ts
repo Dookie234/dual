@@ -15,7 +15,7 @@ interface State {
   offline: boolean;
   update: UpdateStatus | null;
   version: string;
-  ui: { sidebar: boolean; activity: boolean; settingsOpen: boolean; settingsTab: string; search: string; dark: boolean };
+  ui: { sidebar: boolean; activity: boolean; shareOpen: boolean; settingsOpen: boolean; settingsTab: string; search: string; dark: boolean };
   draft: string;
 
   init(): Promise<void>;
@@ -44,7 +44,7 @@ export const useStore = create<State>((set, get) => ({
   offline: false,
   update: null,
   version: '',
-  ui: { sidebar: wide() >= 900, activity: wide() >= 1200, settingsOpen: false, settingsTab: 'appearance', search: '', dark: false },
+  ui: { sidebar: wide() >= 900, activity: wide() >= 1200, shareOpen: false, settingsOpen: false, settingsTab: 'appearance', search: '', dark: false },
   draft: '',
 
   async init() {

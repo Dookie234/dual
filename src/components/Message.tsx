@@ -109,8 +109,9 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
     return (
       <motion.div className="msg user" {...enter}>
         <div className="msg-head">
-          <AgentMark role="user" />
-          <span className="who">You</span>
+          <AgentMark role="user" letter={m.remote ? (m.remote.peer[0] || 'F').toUpperCase() : undefined} />
+          <span className="who">{m.remote ? m.remote.peer : 'You'}</span>
+          {m.remote && <span className="msg-tag remote">friend</span>}
           {m.goal && <span className="msg-tag goal">Goal</span>}
           {m.skill && <span className="msg-tag skill">/{m.skill}</span>}
           {m.target && m.target !== 'both' && <span className="msg-tag">to {AGENT_NAME[m.target]}</span>}
@@ -127,6 +128,7 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
               })}
             </div>
           )}
+          {!!m.attachedCount && <div className="msg-files"><span className="attachment"><Paperclip size={12} /><span>{m.attachedCount} attached file{m.attachedCount > 1 ? 's' : ''} (on {m.remote?.peer}'s PC)</span></span></div>}
           {m.text && <div className="bubble">{m.text}</div>}
         </div>
       </motion.div>
@@ -146,10 +148,11 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
 
   const meta = m.meta || {};
   return (
-    <motion.div className="msg" {...enter} aria-busy={live}>
+    <motion.div className={`msg${m.remote ? ' remote' : ''}`} {...enter} aria-busy={live}>
       <div className="msg-head">
         <AgentMark role={m.role} />
-        <span className="who">{AGENT_NAME[m.role]}</span>
+        <span className="who">{m.remote ? `${m.remote.peer}'s ${AGENT_NAME[m.role]}` : AGENT_NAME[m.role]}</span>
+        {m.remote && <span className="msg-tag remote">friend's agent</span>}
         {m.model && <span className="model">{m.model}</span>}
         {m.phase && <span className="msg-tag">{m.round ? `R${m.round} · ` : ''}{PHASE_LABEL[m.phase]}</span>}
         <span className="time">{time(m.createdAt)}</span>

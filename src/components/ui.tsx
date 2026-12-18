@@ -18,8 +18,8 @@ export function Logo({ size = 22 }: { size?: number }) {
 }
 
 /** Agent identity marks taken from the logo: Claude = solid circle, Codex = outlined circle. */
-export function AgentMark({ role, size = 18 }: { role: Role; size?: number }) {
-  if (role === 'user') return <div className="avatar user" style={{ width: size + 6, height: size + 6 }}>Y</div>;
+export function AgentMark({ role, size = 18, letter }: { role: Role; size?: number; letter?: string }) {
+  if (role === 'user') return <div className={`avatar user${letter ? ' peer' : ''}`} style={{ width: size + 6, height: size + 6 }}>{letter || 'Y'}</div>;
   return (
     <div className="avatar" style={{ width: size + 6, height: size + 6 }} aria-hidden>
       <svg viewBox="0 0 20 20" width={size} height={size}>

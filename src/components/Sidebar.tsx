@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Pin, PinOff, Search, Settings, SquarePen, Trash2, Pencil } from 'lucide-react';
+import { Pin, PinOff, Radio, Search, Settings, SquarePen, Trash2, Pencil } from 'lucide-react';
 import { useStore } from '../store';
 import type { SessionSummary } from '../types';
 import { EASE } from './ui';
@@ -32,6 +32,7 @@ function Item({ s, active }: { s: SessionSummary; active: boolean }) {
         ? <input ref={input} value={name} onChange={(e) => setName(e.target.value)} onBlur={commit} onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(false); }} aria-label="Session name" />
         : <span className="name">{s.title}</span>}
+      {!editing && s.shared && <Radio className="shared-ic" aria-label="Shared chat" />}
       {!editing && (
         <span className="acts" onClick={(e) => e.stopPropagation()}>
           <button aria-label="Rename" title="Rename" onClick={() => { setName(s.title); setEditing(true); }}><Pencil /></button>

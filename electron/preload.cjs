@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('dual', {
   updateLater: call('updateLater'),
   updateDismiss: call('updateDismiss'),
   updateRetry: call('updateRetry'),
+  shareInfo: (id) => call('shareInfo', id), shareStart: (id) => call('shareStart', id), shareJoin: (code) => call('shareJoin', code), shareSet: (id, p) => call('shareSet', id, p), shareStop: (id) => call('shareStop', id),
   skills: call('skills'),
   toggleSkill: call('toggleSkill'),
   addSkillFolder: call('addSkillFolder'),

@@ -119,7 +119,7 @@ export function Conversation() {
   const [showJump, setShowJump] = useState(false);
 
   const visible = messages.filter((m) => !m.superseded);
-  const lastAgentId = [...visible].reverse().find((m) => (m.role === 'claude' || m.role === 'codex') && !m.kind)?.id;
+  const lastAgentId = [...visible].reverse().find((m) => (m.role === 'claude' || m.role === 'codex') && !m.kind && !m.remote)?.id;
 
   const onScroll = () => {
     const el = scroller.current; if (!el) return;
@@ -165,7 +165,7 @@ export function Conversation() {
             )}
           </AnimatePresence>
           <AnimatePresence>{meta && (meta.mode === 'goal' || meta.mode === 'loop') && meta.running && meta.goal && <GoalBar key="goal" meta={meta} max={settings?.goalMaxTurns || 30} />}</AnimatePresence>
-          {meta && meta.mode === 'manual' && meta.target === 'both' && !meta.running && messages.some((m) => m.role === 'claude' || m.role === 'codex') && <ManualBar id={activeId} />}
+          {meta && meta.mode === 'manual' && meta.target === 'both' && !meta.running && messages.some((m) => (m.role === 'claude' || m.role === 'codex') && !m.remote) && <ManualBar id={activeId} />}
           <Composer />
         </div>
       </div>

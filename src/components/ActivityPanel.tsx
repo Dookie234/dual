@@ -12,7 +12,7 @@ const STATE_LABEL: Record<AgentStateName, string> = {
 
 function deriveState(agent: AgentId, raw: AgentStateName | undefined, msgs: Message[], running: boolean): AgentStateName {
   if (running && raw && raw !== 'idle') return raw;
-  const last = [...msgs].reverse().find((m) => m.role === agent && !m.kind && !m.superseded);
+  const last = [...msgs].reverse().find((m) => m.role === agent && !m.kind && !m.superseded && !m.remote);
   if (!running && last?.status === 'error') return 'failed';
   if (!running && last?.status === 'done') return 'completed';
   return raw || 'idle';

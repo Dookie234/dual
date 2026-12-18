@@ -667,7 +667,7 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 .parallel-row .msg-head { flex-wrap: nowrap; min-width: 0; }
 .parallel-row .msg-head .model { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .offline { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); }
-.offline-card { width: min(420px, calc(100vw - 32px)); padding: 28px; border-radius: var(--r-lg, 16px); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-float); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.offline-card { width: min(420px, calc(100vw - 32px)); padding: 28px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-float); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 :root[data-theme='dark'] .offline-card { background: var(--surface-elev); }
 .offline-card h2 { font-size: 17px; font-weight: 600; margin: 0; }
 .offline-card p { font-size: 13.5px; color: var(--text-2); line-height: 1.5; margin: 0 0 6px; }
@@ -769,3 +769,28 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
   .up-ring-orbit { animation: none; }
   .up-progress-sweep { animation-duration: 3s; }
 }
+
+/* ---------- shared chats */
+.avatar.user.peer { background: transparent; border: 1px solid var(--border-strong); color: var(--text); }
+.msg-tag.remote { color: var(--text-3); }
+.msg.remote .avatar svg { opacity: 0.55; }
+.share-dot { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+.share-dot.on { background: var(--ok, #2f9e5b); }
+.icon-btn.has-dot { position: relative; }
+.share-modal { width: min(480px, 100%); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-pop); padding: var(--s5) var(--s5) var(--s4); position: relative; max-height: calc(100vh - 48px); overflow-y: auto; }
+.share-modal h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; }
+.share-modal .sub { font-size: 13px; color: var(--text-2); line-height: 1.5; margin: 0 0 var(--s4); }
+.share-modal section { padding: var(--s4) 0; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.share-modal section h3 { font-size: 13.5px; font-weight: 600; margin: 0; }
+.share-modal .row { display: flex; gap: 8px; align-items: center; }
+.share-modal .row .input { flex: 1; min-width: 0; }
+.share-code { font-family: var(--font-mono); font-size: 11.5px; word-break: break-all; background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; color: var(--text-2); max-height: 84px; overflow: auto; user-select: all; }
+.share-status { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.share-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+.share-status .dot.on { background: var(--ok, #2f9e5b); }
+.share-status .dot.wait { animation: pulse 1.4s var(--ease-standard) infinite; }
+.share-err { font-size: 12.5px; color: var(--err); line-height: 1.45; }
+.share-note { font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+.share-toggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13.5px; }
+.share-toggle .hint { font-size: 12px; color: var(--text-3); margin-top: 2px; line-height: 1.4; }
+.side-item .shared-ic { width: 13px; height: 13px; color: var(--text-3); flex: none; }

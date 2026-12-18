@@ -14,7 +14,7 @@ async function connections() {
 }
 
 /** host: { pickFiles(), pickFolder(), openPath(p), theme(mode) -> dark, platform, version, emit } */
-function createApi(coord, host, updater) {
+function createApi(coord, host, updater, share) {
   return {
     init: () => ({ sessions: coord.list(), settings: coord.settings, platform: process.platform, version: host.version }),
     session: (id) => coord.full(id),
@@ -41,6 +41,11 @@ function createApi(coord, host, updater) {
     updateLater: () => updater.later(),
     updateDismiss: () => updater.dismiss(),
     updateRetry: () => updater.retry(),
+    shareInfo: (id) => share.info(id),
+    shareStart: (id) => share.invite(id),
+    shareJoin: (code) => share.join(code),
+    shareSet: (id, patch) => share.set(id, patch || {}),
+    shareStop: (id) => share.stop(id),
     skills: () => coord.skillList(),
     toggleSkill: (name, on) => coord.toggleSkill(name, on),
     addSkillFolder: async () => { const p = await host.pickFolder(); if (!p) return null; const names = coord.skills.importFolder(p); return { names, list: coord.skillList() }; },

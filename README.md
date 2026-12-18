@@ -65,6 +65,19 @@ npm start          # start (after a build)
 
 There is also an Electron shell (`electron/main.cjs`). Some managed/school PCs block the unsigned Electron runtime, which is why the default is the browser-app window. Where Electron is allowed: `npm run electron`.
 
+## Shared chats (with a friend, over Tailscale)
+
+Chat live with a friend: you both see every message, and both of your Claude and Codex agents join in. Each agent runs on its owner's PC with its owner's account; only messages travel.
+
+1. Both of you install [Tailscale](https://tailscale.com) and join the same tailnet.
+2. One of you clicks the **radio icon** (top right) → enter your name → **Create invite code**, and sends the code.
+3. The other clicks the radio icon → paste the code → **Join**.
+
+- The host's Dual listens only on its Tailscale address, and every request needs the chat's secret from the invite code.
+- Your friend's messages make your agents reply, but **read-only** unless you turn on "Let … make your agents edit files". Agent replies never start the other side's agents, so they can't loop.
+- Your files and command output stay on your PC; your friend sees message text and step names (with local paths shortened to file names).
+- If your friend can't connect (for example a school PC that blocks incoming connections), let them host instead.
+
 ## Slash commands
 
 | Command | What it does |

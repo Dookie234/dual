@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { PanelLeft, PanelRight, Settings as SettingsIcon , Loader2 } from 'lucide-react';
+import { PanelLeft, PanelRight, Radio, Settings as SettingsIcon , Loader2 } from 'lucide-react';
+import { ShareDialog } from './components/ShareDialog';
 import { useStore } from './store';
 import { Sidebar } from './components/Sidebar';
 import { Conversation } from './components/Conversation';
@@ -24,6 +25,7 @@ export default function App() {
   const ui = useStore((s) => s.ui);
   const setUi = useStore((s) => s.setUi);
   const activeTitle = useStore((s) => (s.activeId ? s.meta[s.activeId]?.title : undefined));
+  const activeShare = useStore((s) => (s.activeId ? s.meta[s.activeId]?.share : undefined));
   const width = useWidth();
   const sideOverlay = width < 900;
   const actOverlay = width < 1200;
@@ -81,6 +83,9 @@ export default function App() {
             <span>Claude × Codex</span>
           </div>
           <div className="spacer" />
+          <button className={`icon-btn press has-dot${activeShare ? ' on' : ''}`} aria-label="Shared chat" title={activeShare ? (activeShare.status === 'connected' ? `Shared with ${activeShare.peerName}` : 'Shared chat (not connected)') : 'Share this chat with a friend'} onClick={() => setUi({ shareOpen: true })}>
+            <Radio />{activeShare && <span className={`share-dot${activeShare.status === 'connected' ? ' on' : ''}`} />}
+          </button>
           <button className={`icon-btn press${ui.activity ? ' on' : ''}`} aria-label="Toggle activity panel (Ctrl+J)" title="Activity (Ctrl+J)" onClick={() => setUi({ activity: !ui.activity })}><PanelRight /></button>
           <button className="icon-btn press" aria-label="Settings (Ctrl+,)" title="Settings (Ctrl+,)" onClick={() => setUi({ settingsOpen: true })}><SettingsIcon /></button>
         </header>
@@ -120,6 +125,7 @@ export default function App() {
           )}
         </div>
         <SettingsModal />
+        <ShareDialog />
         <Toasts />
         <UpdateDialog />
         {offline && !updating && (

@@ -12,6 +12,7 @@ const { Store } = require('./store.cjs');
 const { Coordinator } = require('./coordinator.cjs');
 const { Updater } = require('./updater.cjs');
 const { createApi } = require('./api.cjs');
+const { Share } = require('./share.cjs');
 const { shutdownAll } = require('./providers.cjs');
 
 const ROOT = path.join(__dirname, '..', 'dist');
@@ -61,6 +62,7 @@ const host = {
 let coord = null;
 let api = null;
 let updater = null;
+let share = null;
 
 /** Before an update: hand the port and token to the next server, stop the agents cleanly and save everything. */
 async function prepareForUpdate() {
@@ -148,6 +150,7 @@ function shutdown() {
   if (coord) for (const id of coord.runs.keys()) coord.stop(id);
   try { coord && coord.saveAll(); } catch {}
   try { updater && updater.stop(); } catch {}
+  try { share && share.stopAll(); } catch {}
   try { shutdownAll(); } catch {}
   try { const i = JSON.parse(fs.readFileSync(INSTANCE, 'utf8')); if (i.pid === process.pid) fs.unlinkSync(INSTANCE); } catch {}
   setTimeout(() => process.exit(0), 300);
@@ -223,7 +226,10 @@ function watchLifetime() {
     unblock: () => { coord.blocked = null; },
     exit: shutdown,
   });
-  api = createApi(coord, host, updater);
+  share = new Share(coord);
+  coord.share = share;
+  share.start();
+  api = createApi(coord, host, updater, share);
   const started = () => {
     const port = server.address().port;
     const appUrl = `http://127.0.0.1:${port}/#t=${TOKEN}`;

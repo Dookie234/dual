@@ -28,6 +28,8 @@ export interface Message {
   level?: 'info' | 'success' | 'warning';
   goal?: boolean | 'parallel' | 'loop';
   skill?: string;
+  remote?: { peer: string };   // came from the friend's Dual in a shared chat
+  attachedCount?: number;
   question?: string;
   text: string;
   steps?: Step[];
@@ -64,15 +66,20 @@ export interface SessionMeta {
   loopTurn?: number;
   goalPhase?: '' | 'planning' | 'building' | 'checking';
   goalPlan?: GoalPlan | null;
+  share?: ShareState;
   running: boolean;
   agents: Record<AgentId, { sessionId: string | null; model: string | null; stats: AgentStats }>;
   agentState: Record<AgentId, { state: AgentStateName; task: string }>;
 }
 
+export type ShareStatus = 'waiting' | 'connected' | 'connecting' | 'offline' | 'ended';
+export interface ShareState { role: 'host' | 'guest'; status: ShareStatus; peerName: string; answerPeer?: boolean; peerEdits?: boolean; lastError?: string }
+export interface ShareInfo { name: string; tailscale: boolean; ip: string | null; error: string; shared: boolean; role?: 'host' | 'guest'; status?: ShareStatus; peerName?: string; answerPeer?: boolean; peerEdits?: boolean; lastError?: string; code?: string }
+
 export interface Session extends SessionMeta { messages: Message[] }
 
 export interface SessionSummary {
-  id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; running: boolean; preview: string;
+  id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; running: boolean; preview: string; shared?: 'host' | 'guest';
 }
 
 export interface Skill { name: string; description: string; dir: string; builtin: boolean; enabled: boolean }
@@ -94,6 +101,8 @@ export interface Settings {
   goalMaxTurns: number;
   skillsOff: string[];
   autoUpdate: boolean;
+  displayName: string;
+  sharePort: number;
   stopOnFinal: boolean;
   permission: Permission;
   maxCostUsd: number;
@@ -171,6 +180,11 @@ export interface DualApi {
   updateLater(): Promise<UpdateStatus>;
   updateDismiss(): Promise<UpdateStatus>;
   updateRetry(): Promise<UpdateStatus>;
+  shareInfo(id: string): Promise<ShareInfo>;
+  shareStart(id: string): Promise<ShareInfo>;
+  shareJoin(code: string): Promise<string>;
+  shareSet(id: string, patch: { answerPeer?: boolean; peerEdits?: boolean }): Promise<ShareInfo>;
+  shareStop(id: string): Promise<ShareInfo>;
   skills(): Promise<Skill[]>;
   toggleSkill(name: string, on: boolean): Promise<Skill[]>;
   addSkillFolder(): Promise<{ names: string[]; list: Skill[] } | null>;
