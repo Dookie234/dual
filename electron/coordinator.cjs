@@ -32,7 +32,7 @@ class Coordinator {
     this.flushTimers = new Map();
     for (const s of store.loadSessions()) {
       for (const m of s.messages || []) if (m.status === 'streaming') m.status = m.kind === 'ask' ? 'error' : 'interrupted';
-      delete s.share; delete s.peerPending; // 0.6.0 shared chats were replaced by the friend link
+      delete s.share; delete s.peerPending; delete s.friendPending; // 0.6.0 shared chats were replaced by the friend link
       s.agentState = { claude: { state: 'idle', task: '' }, codex: { state: 'idle', task: '' } };
       this.sessions.set(s.id, s);
     }
@@ -258,6 +258,24 @@ class Coordinator {
       }).catch((e) => { note.status = 'error'; note.error = e.message; this.emitMessage(s, note); this.touch(s); });
     }
   }
+  /** The friend wrote in one of our chats: our agents answer there (read-only unless allowed). */
+  friendSays({ chatId, text, target, from, permission }) {
+    const s = this.sessions.get(chatId);
+    if (!s) throw new Error('That chat no longer exists.');
+    if (!text) throw new Error('Nothing to send.');
+    if (this.blocked) throw new Error(this.blocked);
+    const msg = { id: uid(), role: 'user', remote: { peer: from }, fromFriend: true, text, createdAt: Date.now(), status: 'done', target, attachments: [] };
+    s.messages.push(msg); this.emitMessage(s, msg); this.touch(s); this.emitList();
+    this.runForFriend(s, { from, target, permission });
+  }
+  runForFriend(s, f) {
+    if (this.blocked || !this.sessions.has(s.id)) return;
+    if (this.runs.has(s.id)) { s.friendPending = f; return; } // don't interrupt; answer when this turn ends
+    this.ensureCwd(s);
+    const single = f.target !== 'both' ? f.target : (s.mode === 'goal' || s.mode === 'loop' || s.target !== 'both') ? (s.target !== 'both' ? s.target : s.starter || this.settings.startAgent) : null;
+    this.runLoop(s, single, single ? `Respond to the latest message, from ${f.from} (your user's friend).` : undefined, { permission: f.permission || undefined });
+  }
+
   /** The friend's agent answered: let the agent that asked continue with it. */
   afterAnswer(s, agent) {
     if (this.blocked || !this.sessions.has(s.id)) return;
@@ -295,14 +313,15 @@ class Coordinator {
     return { text: msg.text, model: msg.model, chat: s.title };
   }
 
-  runLoop(s, single, singleInstruction) {
+  runLoop(s, single, singleInstruction, opts = {}) {
     if (this.blocked) return this.toast('info', this.blocked);
-    const run = { cancelled: false, active: new Set() };
+    const run = { cancelled: false, active: new Set(), permission: opts.permission };
     run.done = this.loop(s, run, single, singleInstruction)
       .catch((e) => this.toast('error', e.message))
       .finally(() => {
         if (this.runs.get(s.id) === run) this.runs.delete(s.id);
-        if (s.askPending && !run.cancelled) { const ag = s.askPending; s.askPending = null; setTimeout(() => this.afterAnswer(s, ag), 50); }
+        if (s.friendPending && !run.cancelled) { const f = s.friendPending; s.friendPending = null; setTimeout(() => this.runForFriend(s, f), 50); }
+        else if (s.askPending && !run.cancelled) { const ag = s.askPending; s.askPending = null; setTimeout(() => this.afterAnswer(s, ag), 50); }
         s.goalPhase = '';
         s.agentState = { claude: { state: 'idle', task: '' }, codex: { state: 'idle', task: '' } };
         this.touch(s); this.emitMeta(s); this.emitList();
@@ -465,7 +484,7 @@ class Coordinator {
     const addDirs = [...new Set(files.filter((f) => !isImage(f)).map((f) => path.dirname(f)))];
     for (const d of new Set(this.activeSkills().map((k) => path.dirname(k.dir)))) addDirs.push(d); // so Claude may read skills outside the workspace
     if (this.link && this.link.agentText() && fs.existsSync(this.link.mdDir)) addDirs.push(this.link.mdDir); // the friend's chats
-    const permission = s.permission || this.settings.permission;
+    const permission = run.permission || s.permission || this.settings.permission;
     const handle = this.startProvider(s, agent, msg, {
       prompt, images, cwd, sessionId: a.sessionId, permission,
       systemPrompt: this.intro(s, agent, permission), addDirs, key: s.id,

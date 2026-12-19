@@ -47,6 +47,7 @@ function createApi(coord, host, updater, link) {
     linkSet: (patch) => link.set(patch || {}),
     linkStop: () => link.stop(),
     friendChat: (id) => link.friendChat(id),
+    friendSay: (id, text, target) => link.say(id, text, target),
     skills: () => coord.skillList(),
     toggleSkill: (name, on) => coord.toggleSkill(name, on),
     addSkillFolder: async () => { const p = await host.pickFolder(); if (!p) return null; const names = coord.skills.importFolder(p); return { names, list: coord.skillList() }; },

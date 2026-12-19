@@ -809,3 +809,7 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 .friend-foot { text-align: center; font-size: 12.5px; color: var(--text-3); padding: 14px 0 18px; }
 .side-item.friend .name { color: var(--text-2); }
 .side-item.friend.active .name { color: var(--text); }
+.friend-composer-row { padding: 0 2px 0 8px; gap: 8px; }
+.friend-composer-row .faint { font-size: 12.5px; color: var(--text-3); }
+.friend-composer-row .seg { transform: scale(0.92); transform-origin: left center; }
+.composer-dock .friend-foot { padding: 8px 0 0; font-size: 12px; }

@@ -109,7 +109,7 @@ export function ShareDialog() {
                 <section>
                   <h3><Eye />What {peer} can see and do</h3>
                   <Toggle label={`Let ${peer} see my chats`} hint="All your chats, older ones too, live and read-only. Your files, attachments and command output stay on your PC." on={info!.seeMine} onChange={(v) => run(() => window.dual.linkSet({ seeMine: v }))} />
-                  <Toggle label={`Let ${peer}'s agents ask my agents`} hint="Their question shows up in your chat, and your agent answers it." on={info!.agentsAsk} onChange={(v) => run(() => window.dual.linkSet({ agentsAsk: v }))} />
+                  <Toggle label={`Let ${peer} and their agents talk to my agents`} hint={`${peer} can write in your chats, and their agents can ask yours. You see it all in your chat.`} on={info!.agentsAsk} onChange={(v) => run(() => window.dual.linkSet({ agentsAsk: v }))} />
                   <Toggle label="…and let my agents edit files to answer" hint="Off: your agents can read files and reply, but not change anything on your PC." on={info!.peerEdits} onChange={(v) => run(() => window.dual.linkSet({ peerEdits: v }))} />
                 </section>
                 <section>

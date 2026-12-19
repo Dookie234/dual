@@ -74,12 +74,13 @@ function serialize(m) {
     text: clip(m.text || '', 100000), status: m.status, createdAt: m.createdAt,
     model: m.model || null, superseded: !!m.superseded, skill: m.skill, target: m.target, phase: m.phase, round: m.round,
     question: clip(m.question, 4000), askTo: m.askTo, askFrom: clip(m.askFrom, 60),
+    author: m.fromFriend && m.remote ? m.remote.peer : undefined,
     error: clip(m.error, 600),
     attachedCount: m.attachments && m.attachments.length ? m.attachments.length : undefined,
     steps: (m.steps || []).slice(-60).map((st) => ({ id: String(st.id).slice(0, 80), type: st.type, title: clip(redact(st.title), 300), status: st.status })),
   };
 }
-const shareable = (m) => !m.remote && (m.role === 'user' || ((m.role === 'claude' || m.role === 'codex') && (!m.kind || m.kind === 'ask-in')) || m.kind === 'ask');
+const shareable = (m) => (!m.remote || (m.fromFriend && m.role === 'user')) && (m.role === 'user' || ((m.role === 'claude' || m.role === 'codex') && (!m.kind || m.kind === 'ask-in')) || m.kind === 'ask');
 
 const ROLES = new Set(['user', 'claude', 'codex', 'system']);
 const STATUSES = new Set(['streaming', 'done', 'interrupted', 'error']);
@@ -103,6 +104,7 @@ function sanitize(raw) {
     phase: ['plan', 'build', 'check'].includes(raw.phase) ? raw.phase : undefined,
     round: Number.isInteger(raw.round) && raw.round > 0 && raw.round < 1000 ? raw.round : undefined,
     question: clip(raw.question, 4000), askTo: raw.askTo === 'claude' || raw.askTo === 'codex' ? raw.askTo : undefined, askFrom: clip(raw.askFrom, 60),
+    author: raw.role === 'user' && raw.author ? cleanName(raw.author) : undefined,
     error: clip(raw.error, 600), attachedCount: n > 0 && n < 100 ? n : undefined,
     steps: Array.isArray(raw.steps) ? raw.steps.slice(-60).filter((st) => st && STEP_TYPES.has(st.type)).map((st, i) => ({ id: clip(String(st.id), 80) || String(i), type: st.type, title: clip(st.title, 300) || '', status: STEP_STATUS.has(st.status) ? st.status : 'done' })) : [],
     meta: {},
@@ -243,6 +245,7 @@ class Link {
     return [
       `Friend link: your user is linked with their friend ${p}, who uses Dual on their own PC with their own Claude and Codex (separate chats, separate accounts).`,
       `Read-only copies of ${p}'s chats, kept up to date, are in ${this.mdDir} (index.md lists them, newest first). Read them when the user mentions ${p} or their work, or when checking what ${p}'s agents did helps. Never edit those files.`,
+      `Messages marked [${p}] in a chat are from ${p} themself, writing to you through the link: help them, but your own user's requests come first.`,
       this.connected() ? `You can ask ${p}'s agents a question (to check their work, coordinate, or ask what they did) by ending your message with a block like: [ASK ${p}'s Codex] your question [/ASK] (or ${p}'s Claude). Put the question only inside the block, not also in your text. To aim at one of ${p}'s chats, put "chat: <title>" on the first line inside the block. Dual delivers it, ${p} sees it in their chat, and the answer appears here for you to continue with. Ask only when it is useful, at most two questions per message, and never send secrets, keys or private files.`
         : `${p}'s Dual is not connected right now, so you can't ask ${p}'s agents anything; the chat copies may be out of date.`,
     ].join(' ');
@@ -485,6 +488,7 @@ class Link {
         break;
       }
       case 'ask': this.onAsk(ev); break;
+      case 'say': this.onSay(ev); break;
       case 'answer': {
         const a = this.asks.get(String(ev.reqId || ''));
         if (!a) break;
@@ -512,6 +516,33 @@ class Link {
       this.asks.set(reqId, { reqId, resolve, reject, timer });
       this.send({ type: 'ask', reqId, agent: to, chat: clip(chat, 120), question: clip(question, 4000), fromName: this.name, fromAgent: from });
     });
+  }
+
+  /** Write in one of the friend's chats: their agents answer there. */
+  say(chatId, text, target) {
+    if (!this.connected()) return Promise.reject(new Error(`${this.peer}'s Dual is not connected.`));
+    if (!okId(chatId) || !String(text || '').trim()) return Promise.reject(new Error('Nothing to send.'));
+    const reqId = rid();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.asks.delete(reqId); reject(new Error(`${this.peer}'s Dual didn't respond.`)); }, 30000);
+      this.asks.set(reqId, { reqId, resolve, reject, timer });
+      this.send({ type: 'say', reqId, chatId, text: clip(String(text), 20000), target: ['claude', 'codex'].includes(target) ? target : 'both', fromName: this.name });
+    });
+  }
+
+  onSay(ev) {
+    const reqId = String(ev.reqId || '');
+    if (!okId(reqId)) return;
+    const reply = (o) => this.send({ type: 'answer', reqId, ...o });
+    if (this.cfg.agentsAsk === false) return reply({ error: `${this.name} has turned off messages to their agents.` });
+    const now = Date.now();
+    this.incomingAsks = this.incomingAsks.filter((t) => now - t < 3600000);
+    if (this.incomingAsks.length >= ASKS_PER_HOUR * 2) return reply({ error: 'Too many messages this hour. Try again later.' });
+    this.incomingAsks.push(now);
+    try {
+      this.coord.friendSays({ chatId: String(ev.chatId || ''), text: clip(String(ev.text || ''), 20000).trim(), target: ['claude', 'codex'].includes(ev.target) ? ev.target : 'both', from: cleanName(ev.fromName), permission: this.cfg.peerEdits ? null : 'read' });
+      reply({ text: 'ok' });
+    } catch (e) { reply({ error: e.message }); }
   }
 
   async onAsk(ev) {

@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('dual', {
   updateLater: call('updateLater'),
   updateDismiss: call('updateDismiss'),
   updateRetry: call('updateRetry'),
-  linkInfo: call('linkInfo'), linkInvite: call('linkInvite'), linkJoin: call('linkJoin'), linkSet: call('linkSet'), linkStop: call('linkStop'), friendChat: call('friendChat'),
+  linkInfo: call('linkInfo'), linkInvite: call('linkInvite'), linkJoin: call('linkJoin'), linkSet: call('linkSet'), linkStop: call('linkStop'), friendChat: call('friendChat'), friendSay: call('friendSay'),
   skills: call('skills'),
   toggleSkill: call('toggleSkill'),
   addSkillFolder: call('addSkillFolder'),

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDown, Code2, Eye, Hammer, Scale, Square, Target, Telescope } from 'lucide-react';
+import { ArrowDown, ArrowUp, Code2, Eye, Hammer, Scale, Square, Target, Telescope } from 'lucide-react';
 import { useStore } from '../store';
-import type { AgentId, Message, SessionMeta } from '../types';
+import type { AgentId, Message, SessionMeta, Target as SendTo } from '../types';
 import { AGENT_NAME } from '../types';
 import { MessageView } from './Message';
 import { Composer } from './Composer';
-import { AgentMark, EASE, EASE_EMPH } from './ui';
+import { AgentMark, EASE, EASE_EMPH, Segmented } from './ui';
 
 const EXAMPLES = [
   { icon: Hammer, label: 'Build something together', prompt: 'Build a small, polished to-do app in a single HTML file. Claude, propose the structure; Codex, implement it; then refine it together.', mode: 'collaborate' as const },
@@ -118,22 +118,49 @@ function FriendConversation({ id }: { id: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const list = raw.filter((m) => !m.superseded && !(m.status === 'done' && !m.kind && !m.text && !(m.steps || []).length && m.role !== 'user'))
-    .map((m) => (m.role === 'system' ? m : { ...m, remote: { peer } }));
+    .map((m) => (m.role === 'system' || (m.role === 'user' && m.author && m.author === link?.name) ? m : { ...m, remote: { peer: m.role === 'user' && m.author ? m.author : peer } }));
+  const [text, setText] = useState('');
+  const [to, setTo] = useState<SendTo>('both');
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    const t = text.trim(); if (!t || sending) return;
+    setSending(true);
+    try { await window.dual.friendSay(id, t, to); setText(''); nearBottom.current = true; }
+    catch (e) { useStore.getState().toast('error', (e as Error).message.replace(/^Error:\s*/, '')); }
+    finally { setSending(false); }
+  };
   useLayoutEffect(() => { const el = scroller.current; if (el && nearBottom.current) el.scrollTop = el.scrollHeight; }, [raw]);
   useEffect(() => { nearBottom.current = true; requestAnimationFrame(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; }); }, [id]);
   const live = link?.status === 'connected';
   return (
+    <>
     <div className="convo" ref={scroller} onScroll={() => { const el = scroller.current; if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140; }}>
       <div className="convo-inner" role="log" aria-live="polite">
-        <div className="friend-banner"><Eye /><span><b>{peer}'s chat</b> · read-only{chat?.running ? ' · agents working' : ''}</span>
+        <div className="friend-banner"><Eye /><span><b>{peer}'s chat</b>{chat?.running ? ' · agents working' : ''}</span>
           <span className={`live${live ? '' : ' off'}`}><i />{live ? 'Live' : 'Offline, last copy'}</span></div>
         {groupParallel(list).map((m) => Array.isArray(m) ? (
           <div className="parallel-row" key={m[0].group}>{m.map((x) => <MessageView key={x.id} m={x} canRegenerate={false} owner={peer} />)}</div>
         ) : <MessageView key={m.id} m={m} canRegenerate={false} owner={peer} />)}
         {list.length === 0 && <div className="friend-foot">No messages yet.</div>}
-        <div className="friend-foot">To talk with {peer}'s agents, ask yours in one of your chats, for example: "ask {peer}'s Codex what it changed".</div>
       </div>
     </div>
+    <div className="composer-dock">
+      <div className="inner">
+        <div className="composer friend-composer">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} disabled={!live}
+            placeholder={live ? `Message ${peer}'s agents in this chat. ${peer} sees it too.` : `${peer}'s Dual is offline`}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} aria-label={`Message ${peer}'s agents`} />
+          <div className="composer-row friend-composer-row">
+            <span className="faint">To {peer}'s</span>
+            <Segmented id="friend-to" value={to} onChange={setTo} options={[{ value: 'both', label: 'Both' }, { value: 'claude', label: 'Claude' }, { value: 'codex', label: 'Codex' }]} />
+            <span className="grow" />
+            <button className="send press" aria-label="Send" disabled={!live || !text.trim() || sending} onClick={send}><ArrowUp /></button>
+          </div>
+        </div>
+        <div className="friend-foot">{peer}'s agents answer read-only unless {peer} allows edits.</div>
+      </div>
+    </div>
+    </>
   );
 }
 

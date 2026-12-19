@@ -70,6 +70,7 @@ There is also an Electron shell (`electron/main.cjs`). Some managed/school PCs b
 Connect your Dual to a friend's. You each keep your own chats and your own Claude and Codex (on your own accounts), and:
 
 - **You see each other's chats**, older ones too, live and read-only, under "<name>'s chats" in the sidebar.
+- **You can write in your friend's chats** (and they in yours): their agents answer there, and you both see it live.
 - **Your agents can read your friend's chats** (Dual keeps read-only Markdown copies for them) and **ask your friend's agents questions**, for example "ask Sam's Codex what it changed in the shop". The question shows up in your friend's chat, their agent answers, and your agent continues with the answer.
 
 How to link:

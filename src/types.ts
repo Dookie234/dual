@@ -35,6 +35,8 @@ export interface Message {
   skill?: string;
   remote?: { peer: string };   // an answer from the friend's agent (or, in a friend's chat, their message)
   attachedCount?: number;
+  fromFriend?: boolean;        // written by the linked friend in one of our chats
+  author?: string;             // in a friend's chat: who wrote this user message
   question?: string;
   text: string;
   steps?: Step[];
@@ -197,6 +199,7 @@ export interface DualApi {
   linkSet(patch: Partial<Pick<LinkInfo, 'seeMine' | 'agentsAsk' | 'peerEdits' | 'useFriend'>>): Promise<LinkInfo>;
   linkStop(): Promise<LinkInfo>;
   friendChat(id: string): Promise<FriendChat & { messages: Message[] }>;
+  friendSay(id: string, text: string, target: Target): Promise<void>;
   skills(): Promise<Skill[]>;
   toggleSkill(name: string, on: boolean): Promise<Skill[]>;
   addSkillFolder(): Promise<{ names: string[]; list: Skill[] } | null>;
