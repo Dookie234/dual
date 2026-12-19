@@ -117,10 +117,10 @@ function claudeOneShot(opts, onEvent) {
   if (opts.sessionId) { args.push('--resume', opts.sessionId); if (opts.fork) args.push('--fork-session'); }
   const child = spawnCli(exe, args, { cwd: opts.cwd });
   const p = claudeParser(onEvent);
-  let stderr = '';
-  return wire(child, opts.prompt, (line) => { try { p.handle(JSON.parse(line)); } catch {} }, (s) => (stderr += s), () => {
+  let stderr = '', junk = '';
+  return wire(child, opts.prompt, (line) => { let e; try { e = JSON.parse(line); } catch { junk = (junk + line + '\n').slice(-2000); return; } try { p.handle(e); } catch {} }, (s) => (stderr += s), () => {
     if (!p.st.text.trim() && p.st.resultText) { p.st.text = p.st.resultText; onEvent({ kind: 'text', delta: p.st.resultText }); }
-    return { sessionId: p.st.sessionId, text: p.st.text, isError: p.st.isError, stderr };
+    return { sessionId: p.st.sessionId, text: p.st.text, isError: p.st.isError, stderr: stderr.trim() || junk.trim() };
   });
 }
 
@@ -139,8 +139,10 @@ class ClaudeSession {
     if (opts.sessionId) args.push('--resume', opts.sessionId);
     const proc = spawnCli(exe, args, { cwd: opts.cwd });
     this.proc = proc; this.sig = sig; this.sessionId = opts.sessionId || null; this.stderr = '';
+    this.junk = '';
     const reader = lineReader((line) => {
-      let e; try { e = JSON.parse(line); } catch { return; }
+      // Claude prints some errors (usage limits, logged out…) as plain text, not JSON: keep them to show
+      let e; try { e = JSON.parse(line); } catch { this.junk = (this.junk + line + '\n').slice(-2000); return; }
       if (e.session_id) this.sessionId = e.session_id;
       const cur = this.current;
       if (!cur) return;
@@ -168,7 +170,7 @@ class ClaudeSession {
     cur.resolve({
       sessionId: st.sessionId || this.sessionId, text: st.text, cancelled: cur.cancelled,
       isError: cur.cancelled ? false : (st.isError || (exited && !st.done)),
-      stderr: exited && !st.done ? this.stderr : '', code: exited ? code : 0,
+      stderr: exited && !st.done ? (this.stderr.trim() || this.junk.trim() || (code ? `Claude stopped (exit code ${code}) without saying why. Try running \`claude\` in a terminal to see if it needs a login or hit a usage limit.` : '')) : '', code: exited ? code : 0,
     });
     this.touch();
   }

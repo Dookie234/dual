@@ -770,27 +770,42 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
   .up-progress-sweep { animation-duration: 3s; }
 }
 
-/* ---------- shared chats */
+/* ---------- friend link */
 .avatar.user.peer { background: transparent; border: 1px solid var(--border-strong); color: var(--text); }
 .msg-tag.remote { color: var(--text-3); }
 .msg.remote .avatar svg { opacity: 0.55; }
 .share-dot { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
-.share-dot.on { background: var(--ok, #2f9e5b); }
+.share-dot.on { background: var(--ok); }
 .icon-btn.has-dot { position: relative; }
-.share-modal { width: min(480px, 100%); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-pop); padding: var(--s5) var(--s5) var(--s4); position: relative; max-height: calc(100vh - 48px); overflow-y: auto; }
+.share-modal { width: min(500px, 100%); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-pop); padding: var(--s5) var(--s5) var(--s4); position: relative; max-height: calc(100vh - 48px); overflow-y: auto; }
 .share-modal h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; }
-.share-modal .sub { font-size: 13px; color: var(--text-2); line-height: 1.5; margin: 0 0 var(--s4); }
-.share-modal section { padding: var(--s4) 0; border-top: 1px solid var(--border); display: grid; gap: 10px; }
-.share-modal section h3 { font-size: 13.5px; font-weight: 600; margin: 0; }
+.share-modal .sub { font-size: 13px; color: var(--text-2); line-height: 1.5; margin: 0 0 var(--s4); padding-right: 24px; }
+.share-modal section { padding: var(--s4) 0; border-top: 1px solid var(--border); display: grid; gap: 12px; }
+.share-modal section h3 { font-size: 13.5px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 6px; }
+.share-modal section h3 svg { width: 14px; height: 14px; }
 .share-modal .row { display: flex; gap: 8px; align-items: center; }
 .share-modal .row .input { flex: 1; min-width: 0; }
 .share-code { font-family: var(--font-mono); font-size: 11.5px; word-break: break-all; background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; color: var(--text-2); max-height: 84px; overflow: auto; user-select: all; }
 .share-status { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
 .share-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
-.share-status .dot.on { background: var(--ok, #2f9e5b); }
+.share-status .dot.on { background: var(--ok); }
 .share-status .dot.wait { animation: pulse 1.4s var(--ease-standard) infinite; }
 .share-err { font-size: 12.5px; color: var(--err); line-height: 1.45; }
 .share-note { font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
 .share-toggle { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13.5px; }
 .share-toggle .hint { font-size: 12px; color: var(--text-3); margin-top: 2px; line-height: 1.4; }
-.side-item .shared-ic { width: 13px; height: 13px; color: var(--text-3); flex: none; }
+.ask-card { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 14px; margin: 4px 0 4px 34px; display: grid; gap: 6px; }
+.ask-card.error { border-color: color-mix(in srgb, var(--err) 35%, var(--border)); }
+.ask-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; flex-wrap: wrap; }
+.ask-head svg { width: 14px; height: 14px; color: var(--text-2); }
+.ask-state { margin-left: auto; font-size: 12px; color: var(--text-3); font-weight: 400; }
+.ask-q { font-size: 13.5px; color: var(--text-2); white-space: pre-wrap; line-height: 1.5; }
+.friend-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r-md); font-size: 13px; color: var(--text-2); margin-bottom: var(--s4); }
+.friend-banner svg { width: 15px; height: 15px; flex: none; }
+.friend-banner b { color: var(--text); font-weight: 600; }
+.friend-banner .live { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.friend-banner .live i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.friend-banner .live.off i { background: var(--text-3); }
+.friend-foot { text-align: center; font-size: 12.5px; color: var(--text-3); padding: 14px 0 18px; }
+.side-item.friend .name { color: var(--text-2); }
+.side-item.friend.active .name { color: var(--text); }

@@ -40,8 +40,35 @@ function agentEnv() {
   return env;
 }
 
-/** Spawn a CLI. .cmd shims need a shell on Windows; real .exe files do not. */
+/**
+ * npm installs CLIs as .cmd shims that run "node <package>\cli.js". Running those through cmd.exe
+ * breaks long arguments (8 KB limit) and arguments with line breaks, so start node directly.
+ */
+const shimCache = new Map();
+function resolveShim(exe) {
+  if (shimCache.has(exe)) return shimCache.get(exe);
+  let out = null;
+  try {
+    const text = fs.readFileSync(exe, 'utf8');
+    const m = /"%(?:~?dp0%?|dp0%)\\?([^"%]+\.(?:c?js|mjs))"/i.exec(text);
+    if (m) {
+      const dir = path.dirname(exe);
+      const script = path.join(dir, m[1]);
+      const localNode = path.join(dir, 'node.exe');
+      const node = fs.existsSync(localNode) ? localNode : (findExe('node') || process.execPath);
+      if (fs.existsSync(script)) out = { node, script };
+    }
+  } catch {}
+  shimCache.set(exe, out);
+  return out;
+}
+
+/** Spawn a CLI. Real .exe files run directly; npm .cmd shims run their node script directly when possible. */
 function spawnCli(exe, args, { cwd } = {}) {
+  if (isWin && /\.cmd$/i.test(exe)) {
+    const r = resolveShim(exe);
+    if (r) return spawn(r.node, [r.script, ...args], { cwd, env: agentEnv(), windowsHide: true });
+  }
   const shim = isWin && /\.(cmd|bat)$/i.test(exe);
   const quote = (a) => (/[\s"&|<>^]/.test(a) ? '"' + a.replace(/"/g, '""') + '"' : a);
   const child = shim

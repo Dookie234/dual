@@ -24,8 +24,8 @@ const DEFAULT_SETTINGS = {
   workspaceRoot: '',          // default parent folder for new session workspaces
   autoUpdate: true,           // download and install updates from GitHub automatically
   skillsOff: [],              // names of skills the user turned off
-  displayName: '',            // your name in shared chats ('' = Windows user name)
-  sharePort: 47821,           // port for hosting shared chats (Tailscale address only)
+  displayName: '',            // your name for a linked friend
+  sharePort: 47821,           // port for hosting a friend link (Tailscale address only)
 };
 
 class Store {

@@ -1,8 +1,9 @@
 import { memo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Flag, Paperclip, ChevronRight, CircleSlash, FileText, Info, ListChecks, RotateCcw, Search, SquareTerminal, Wrench, FileSearch, MessageCircleQuestion } from 'lucide-react';
+import { ArrowUpRight, ArrowDownLeft, Check, Flag, Paperclip, ChevronRight, CircleSlash, FileText, Info, ListChecks, RotateCcw, Search, SquareTerminal, Wrench, FileSearch, MessageCircleQuestion } from 'lucide-react';
 import type { Message as Msg, Step } from '../types';
 import { AGENT_NAME } from '../types';
+import { useStore } from '../store';
 import { IMAGE_RE, imageUrl } from '../webapi';
 import { AgentMark, EASE, fmtDuration } from './ui';
 import { CopyButton, Markdown } from './Markdown';
@@ -75,8 +76,9 @@ const PHASE_LABEL = { plan: 'Plan', build: 'Build', check: 'Cross-check' } as co
 
 function time(t: number) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 
-export const MessageView = memo(function MessageView({ m, onRegenerate, canRegenerate }: { m: Msg; onRegenerate?: (id: string) => void; canRegenerate: boolean }) {
+export const MessageView = memo(function MessageView({ m, onRegenerate, canRegenerate, owner }: { m: Msg; onRegenerate?: (id: string) => void; canRegenerate: boolean; owner?: string }) {
   const [showMeta, setShowMeta] = useState(false);
+  const friend = useStore((s) => s.link?.peerName) || 'Your friend';
   const live = m.status === 'streaming';
   const enter = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.32, ease: EASE } };
 
@@ -93,6 +95,34 @@ export const MessageView = memo(function MessageView({ m, onRegenerate, canRegen
             </div>
           ))}
         </div>
+      </motion.div>
+    );
+  }
+
+  if (m.kind === 'ask') {
+    const from = m.askFrom === 'codex' ? 'Codex' : 'Claude';
+    const to = m.askTo ? AGENT_NAME[m.askTo] : 'agent';
+    const title = owner ? `${owner}'s ${from} asked your ${to}` : `${from} asked ${friend}'s ${to}`;
+    return (
+      <motion.div className={`ask-card${m.status === 'error' ? ' error' : ''}`} {...enter} role="note">
+        <div className="ask-head"><ArrowUpRight /><span>{title}</span>{m.askChat && <span className="msg-tag">chat: {m.askChat}</span>}
+          <span className="ask-state">{m.status === 'streaming' ? <span className="shimmer">Waiting for the answer…</span> : m.status === 'error' ? 'Not answered' : `Answered${m.answeredIn ? ` in "${m.answeredIn}"` : ''}`}</span>
+        </div>
+        <div className="ask-q">{m.question}</div>
+        {m.status === 'error' && m.error && <div className="err-box">{m.error}</div>}
+      </motion.div>
+    );
+  }
+
+  if (m.kind === 'ask-in') {
+    const me = AGENT_NAME[m.role];
+    return (
+      <motion.div className="btw ask-in" {...enter}>
+        <div className="btw-head"><ArrowDownLeft size={14} /> {owner ? `${m.askFrom || 'An agent'} asked ${owner}'s ${me}` : `Question from ${m.askFrom || "your friend's agent"} · answered by your ${me}`}</div>
+        <div className="btw-q">{m.question}</div>
+        <Steps steps={m.steps || []} live={live} />
+        {m.text ? <Markdown text={m.text} /> : live ? <span className="status-line"><span className="shimmer">Answering…</span></span> : null}
+        {m.status === 'error' && <div className="err-box">{m.error}</div>}
       </motion.div>
     );
   }

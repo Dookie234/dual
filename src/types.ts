@@ -20,7 +20,12 @@ export type GoalPlan = Record<AgentId, GoalPart>;
 export interface Message {
   id: string;
   role: Role;
-  kind?: 'btw' | 'note' | 'plan';
+  kind?: 'btw' | 'note' | 'plan' | 'ask' | 'ask-in';
+  askFrom?: string;            // ask: our agent that asked; ask-in: who asked us ("Sam's Codex")
+  askTo?: AgentId;
+  askChat?: string;
+  answeredIn?: string;
+  answerTo?: string;
   plan?: GoalPlan;
   round?: number;
   phase?: 'plan' | 'build' | 'check';
@@ -28,7 +33,7 @@ export interface Message {
   level?: 'info' | 'success' | 'warning';
   goal?: boolean | 'parallel' | 'loop';
   skill?: string;
-  remote?: { peer: string };   // came from the friend's Dual in a shared chat
+  remote?: { peer: string };   // an answer from the friend's agent (or, in a friend's chat, their message)
   attachedCount?: number;
   question?: string;
   text: string;
@@ -66,20 +71,24 @@ export interface SessionMeta {
   loopTurn?: number;
   goalPhase?: '' | 'planning' | 'building' | 'checking';
   goalPlan?: GoalPlan | null;
-  share?: ShareState;
   running: boolean;
   agents: Record<AgentId, { sessionId: string | null; model: string | null; stats: AgentStats }>;
   agentState: Record<AgentId, { state: AgentStateName; task: string }>;
 }
 
-export type ShareStatus = 'waiting' | 'connected' | 'connecting' | 'offline' | 'ended';
-export interface ShareState { role: 'host' | 'guest'; status: ShareStatus; peerName: string; answerPeer?: boolean; peerEdits?: boolean; lastError?: string }
-export interface ShareInfo { name: string; tailscale: boolean; ip: string | null; error: string; shared: boolean; role?: 'host' | 'guest'; status?: ShareStatus; peerName?: string; answerPeer?: boolean; peerEdits?: boolean; lastError?: string; code?: string }
+export type LinkStatus = 'off' | 'waiting' | 'connected' | 'connecting' | 'offline' | 'ended';
+export interface FriendChat { id: string; title: string; updatedAt: number; createdAt: number; running: boolean; preview: string; pinned: boolean }
+export interface LinkInfo {
+  name: string; tailscale: boolean; error: string; linked: boolean; status: LinkStatus; lastError: string;
+  role?: 'host' | 'guest'; peerName: string; code?: string;
+  seeMine: boolean; agentsAsk: boolean; peerEdits: boolean; useFriend: boolean;
+  chats: FriendChat[];
+}
 
 export interface Session extends SessionMeta { messages: Message[] }
 
 export interface SessionSummary {
-  id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; running: boolean; preview: string; shared?: 'host' | 'guest';
+  id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; running: boolean; preview: string;
 }
 
 export interface Skill { name: string; description: string; dir: string; builtin: boolean; enabled: boolean }
@@ -128,7 +137,9 @@ export type DualEvent =
   | { type: 'system-theme'; dark: boolean }
   | { type: 'limits'; limits: Limits }
   | { type: 'connection'; ok: boolean }
-  | { type: 'update'; status: UpdateStatus };
+  | { type: 'update'; status: UpdateStatus }
+  | { type: 'link'; link: LinkInfo }
+  | { type: 'friend-messages'; chatId: string; full: boolean; messages: Message[] };
 
 export type UpdateStage = 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'completed' | 'failed' | 'cancelled';
 /** Reported by the backend updater (electron/updater.cjs); the window only draws it. */
@@ -180,11 +191,12 @@ export interface DualApi {
   updateLater(): Promise<UpdateStatus>;
   updateDismiss(): Promise<UpdateStatus>;
   updateRetry(): Promise<UpdateStatus>;
-  shareInfo(id: string): Promise<ShareInfo>;
-  shareStart(id: string): Promise<ShareInfo>;
-  shareJoin(code: string): Promise<string>;
-  shareSet(id: string, patch: { answerPeer?: boolean; peerEdits?: boolean }): Promise<ShareInfo>;
-  shareStop(id: string): Promise<ShareInfo>;
+  linkInfo(): Promise<LinkInfo>;
+  linkInvite(): Promise<LinkInfo>;
+  linkJoin(code: string): Promise<LinkInfo>;
+  linkSet(patch: Partial<Pick<LinkInfo, 'seeMine' | 'agentsAsk' | 'peerEdits' | 'useFriend'>>): Promise<LinkInfo>;
+  linkStop(): Promise<LinkInfo>;
+  friendChat(id: string): Promise<FriendChat & { messages: Message[] }>;
   skills(): Promise<Skill[]>;
   toggleSkill(name: string, on: boolean): Promise<Skill[]>;
   addSkillFolder(): Promise<{ names: string[]; list: Skill[] } | null>;

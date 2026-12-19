@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Pin, PinOff, Radio, Search, Settings, SquarePen, Trash2, Pencil } from 'lucide-react';
+import { Pin, PinOff, Search, Settings, SquarePen, Trash2, Pencil } from 'lucide-react';
 import { useStore } from '../store';
-import type { SessionSummary } from '../types';
+import type { FriendChat, SessionSummary } from '../types';
+
+const friendList = (chats: FriendChat[], q: string) => (q ? chats.filter((c) => c.title.toLowerCase().includes(q) || c.preview.toLowerCase().includes(q)) : chats);
 import { EASE } from './ui';
 import { UsageMeters } from './Usage';
 
@@ -32,7 +34,6 @@ function Item({ s, active }: { s: SessionSummary; active: boolean }) {
         ? <input ref={input} value={name} onChange={(e) => setName(e.target.value)} onBlur={commit} onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(false); }} aria-label="Session name" />
         : <span className="name">{s.title}</span>}
-      {!editing && s.shared && <Radio className="shared-ic" aria-label="Shared chat" />}
       {!editing && (
         <span className="acts" onClick={(e) => e.stopPropagation()}>
           <button aria-label="Rename" title="Rename" onClick={() => { setName(s.title); setEditing(true); }}><Pencil /></button>
@@ -46,7 +47,10 @@ function Item({ s, active }: { s: SessionSummary; active: boolean }) {
 
 export function Sidebar({ overlay }: { overlay: boolean }) {
   const sessions = useStore((s) => s.sessions);
-  const activeId = useStore((s) => s.activeId);
+  const activeId = useStore((s) => s.friendActive ? null : s.activeId);
+  const link = useStore((s) => s.link);
+  const friendActive = useStore((s) => s.friendActive);
+  const openFriend = useStore((s) => s.openFriend);
   const search = useStore((s) => s.ui.search);
   const setUi = useStore((s) => s.setUi);
   const newSession = useStore((s) => s.newSession);
@@ -69,6 +73,15 @@ export function Sidebar({ overlay }: { overlay: boolean }) {
           {pinned.map((s) => <Item key={s.id} s={s} active={s.id === activeId} />)}
           {recent.length > 0 && <motion.div key="rh" layout="position" className="side-section">Recent</motion.div>}
           {recent.map((s) => <Item key={s.id} s={s} active={s.id === activeId} />)}
+          {link && link.linked && link.useFriend && friendList(link.chats, q).length > 0 && <motion.div key="fh" layout="position" className="side-section">{link.peerName}'s chats{link.status !== 'connected' ? ' · offline' : ''}</motion.div>}
+          {link && link.linked && link.useFriend && friendList(link.chats, q).map((c) => (
+            <motion.div key={'f' + c.id} layout="position" transition={{ duration: 0.2, ease: EASE }} className={`side-item friend${c.id === friendActive ? ' active' : ''}`}
+              role="button" tabIndex={0} aria-current={c.id === friendActive} title={`${c.title} (${link.peerName}'s chat, read-only)`}
+              onClick={() => openFriend(c.id)} onKeyDown={(e) => e.key === 'Enter' && openFriend(c.id)}>
+              {c.running && <span className="live-dot" aria-label="Agents working" />}
+              <span className="name">{c.title}</span>
+            </motion.div>
+          ))}
         </AnimatePresence>
         {list.length === 0 && <div className="side-empty">{q ? 'No matching sessions' : 'No sessions yet'}</div>}
       </div>

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { DualEvent, Limits, Message, Session, SessionMeta, SessionSummary, Settings, UpdateStatus } from './types';
+import type { DualEvent, LinkInfo, Limits, Message, Session, SessionMeta, SessionSummary, Settings, UpdateStatus } from './types';
 
 export interface Toast { id: number; level: 'info' | 'warning' | 'error' | 'success'; text: string }
 
@@ -15,6 +15,10 @@ interface State {
   offline: boolean;
   update: UpdateStatus | null;
   version: string;
+  link: LinkInfo | null;
+  friendActive: string | null;           // a friend's chat being viewed (read-only)
+  friendMsgs: Record<string, Message[]>;
+  openFriend(id: string): Promise<void>;
   ui: { sidebar: boolean; activity: boolean; shareOpen: boolean; settingsOpen: boolean; settingsTab: string; search: string; dark: boolean };
   draft: string;
 
@@ -44,6 +48,9 @@ export const useStore = create<State>((set, get) => ({
   offline: false,
   update: null,
   version: '',
+  link: null,
+  friendActive: null,
+  friendMsgs: {},
   ui: { sidebar: wide() >= 900, activity: wide() >= 1200, shareOpen: false, settingsOpen: false, settingsTab: 'appearance', search: '', dark: false },
   draft: '',
 
@@ -55,6 +62,7 @@ export const useStore = create<State>((set, get) => ({
     set({ settings: r.settings, sessions: r.sessions, ready: true, version: r.version || '', ui: { ...get().ui, dark } });
     window.dual.updateStatus?.().then((update) => set({ update })).catch(() => {});
     window.dual.limits().then((limits) => set({ limits: limits || {} })).catch(() => {});
+    window.dual.linkInfo?.().then((link) => set({ link })).catch(() => {});
   },
 
   apply(ev) {
@@ -77,6 +85,18 @@ export const useStore = create<State>((set, get) => ({
       case 'toast': get().toast(ev.level, ev.text); break;
       case 'limits': set({ limits: ev.limits }); break;
       case 'update': set({ update: ev.status }); break;
+      case 'link': set((s) => {
+        const ids = new Set(ev.link.chats.map((c) => c.id));
+        return { link: ev.link, friendActive: s.friendActive && ids.has(s.friendActive) ? s.friendActive : null };
+      }); break;
+      case 'friend-messages': set((s) => {
+        const list = s.friendMsgs[ev.chatId];
+        if (ev.full) return { friendMsgs: { ...s.friendMsgs, [ev.chatId]: ev.messages } };
+        if (!list) return {};
+        const next = list.slice();
+        for (const m of ev.messages) { const i = next.findIndex((x) => x.id === m.id); if (i >= 0) next[i] = m; else next.push(m); }
+        return { friendMsgs: { ...s.friendMsgs, [ev.chatId]: next } };
+      }); break;
       case 'connection':
         if (ev.ok && get().offline) { set({ offline: false }); get().init().catch(() => {}); const id = get().activeId; if (id) get().open(id).catch(() => {}); }
         else if (!ev.ok && !get().offline) set({ offline: true });
@@ -87,8 +107,15 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
+  async openFriend(id) {
+    set({ friendActive: id });
+    if (window.innerWidth < 900) set((s) => ({ ui: { ...s.ui, sidebar: false } }));
+    const c = await window.dual.friendChat(id);
+    set((s) => ({ friendMsgs: { ...s.friendMsgs, [id]: c.messages } }));
+  },
+
   async open(id) {
-    set({ activeId: id });
+    set({ activeId: id, friendActive: null });
     if (!id) return;
     if (window.innerWidth < 900) set((s) => ({ ui: { ...s.ui, sidebar: false } }));
     const full = await window.dual.session(id);
@@ -99,7 +126,7 @@ export const useStore = create<State>((set, get) => ({
   async newSession() {
     const s = await window.dual.create();
     const { messages, ...meta } = s;
-    set((st) => ({ activeId: s.id, meta: { ...st.meta, [s.id]: meta }, messages: { ...st.messages, [s.id]: messages } }));
+    set((st) => ({ activeId: s.id, friendActive: null, meta: { ...st.meta, [s.id]: meta }, messages: { ...st.messages, [s.id]: messages } }));
     return s.id;
   },
 

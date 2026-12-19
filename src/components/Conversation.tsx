@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDown, Code2, Hammer, Scale, Square, Target, Telescope } from 'lucide-react';
+import { ArrowDown, Code2, Eye, Hammer, Scale, Square, Target, Telescope } from 'lucide-react';
 import { useStore } from '../store';
 import type { AgentId, Message, SessionMeta } from '../types';
 import { AGENT_NAME } from '../types';
@@ -109,7 +109,41 @@ function groupParallel(list: Message[]): (Message | Message[])[] {
   return out.map((x) => (Array.isArray(x) && x.length === 1 ? x[0] : x));
 }
 
+/** A friend's chat: read-only, live. */
+function FriendConversation({ id }: { id: string }) {
+  const link = useStore((s) => s.link);
+  const raw = useStore((s) => s.friendMsgs[id]) ?? EMPTY;
+  const chat = link?.chats.find((c) => c.id === id);
+  const peer = link?.peerName || 'Friend';
+  const scroller = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const list = raw.filter((m) => !m.superseded && !(m.status === 'done' && !m.kind && !m.text && !(m.steps || []).length && m.role !== 'user'))
+    .map((m) => (m.role === 'system' ? m : { ...m, remote: { peer } }));
+  useLayoutEffect(() => { const el = scroller.current; if (el && nearBottom.current) el.scrollTop = el.scrollHeight; }, [raw]);
+  useEffect(() => { nearBottom.current = true; requestAnimationFrame(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; }); }, [id]);
+  const live = link?.status === 'connected';
+  return (
+    <div className="convo" ref={scroller} onScroll={() => { const el = scroller.current; if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140; }}>
+      <div className="convo-inner" role="log" aria-live="polite">
+        <div className="friend-banner"><Eye /><span><b>{peer}'s chat</b> · read-only{chat?.running ? ' · agents working' : ''}</span>
+          <span className={`live${live ? '' : ' off'}`}><i />{live ? 'Live' : 'Offline, last copy'}</span></div>
+        {groupParallel(list).map((m) => Array.isArray(m) ? (
+          <div className="parallel-row" key={m[0].group}>{m.map((x) => <MessageView key={x.id} m={x} canRegenerate={false} owner={peer} />)}</div>
+        ) : <MessageView key={m.id} m={m} canRegenerate={false} owner={peer} />)}
+        {list.length === 0 && <div className="friend-foot">No messages yet.</div>}
+        <div className="friend-foot">To talk with {peer}'s agents, ask yours in one of your chats, for example: "ask {peer}'s Codex what it changed".</div>
+      </div>
+    </div>
+  );
+}
+
 export function Conversation() {
+  const friendActive = useStore((s) => s.friendActive);
+  if (friendActive) return <FriendConversation id={friendActive} />;
+  return <OwnConversation />;
+}
+
+function OwnConversation() {
   const activeId = useStore((s) => s.activeId);
   const messages = useStore((s) => (s.activeId ? s.messages[s.activeId] : undefined)) ?? EMPTY;
   const meta = useStore((s) => (s.activeId ? s.meta[s.activeId] : undefined));
@@ -118,7 +152,8 @@ export function Conversation() {
   const nearBottom = useRef(true);
   const [showJump, setShowJump] = useState(false);
 
-  const visible = messages.filter((m) => !m.superseded);
+  // hide agent turns that only asked the friend's agents something (the question card shows it)
+  const visible = messages.filter((m) => !m.superseded && !(m.status === 'done' && !m.kind && !m.text && !(m.steps || []).length && (m.role === 'claude' || m.role === 'codex')));
   const lastAgentId = [...visible].reverse().find((m) => (m.role === 'claude' || m.role === 'codex') && !m.kind && !m.remote)?.id;
 
   const onScroll = () => {

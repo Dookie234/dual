@@ -25,7 +25,8 @@ export default function App() {
   const ui = useStore((s) => s.ui);
   const setUi = useStore((s) => s.setUi);
   const activeTitle = useStore((s) => (s.activeId ? s.meta[s.activeId]?.title : undefined));
-  const activeShare = useStore((s) => (s.activeId ? s.meta[s.activeId]?.share : undefined));
+  const link = useStore((s) => s.link);
+  const friendTitle = useStore((s) => (s.friendActive ? s.link?.chats.find((c) => c.id === s.friendActive)?.title : undefined));
   const width = useWidth();
   const sideOverlay = width < 900;
   const actOverlay = width < 1200;
@@ -79,12 +80,13 @@ export default function App() {
           <button className="icon-btn press" aria-label="Toggle sidebar (Ctrl+B)" title="Toggle sidebar (Ctrl+B)" onClick={() => setUi({ sidebar: !ui.sidebar })}><PanelLeft /></button>
           <div className="brand"><Logo size={20} /><span>{settings.appName}</span></div>
           <div className="title-center">
-            {activeTitle && activeTitle !== 'New session' ? <><span className="t">{activeTitle}</span><span className="sep">·</span></> : null}
-            <span>Claude × Codex</span>
+            {friendTitle ? <><span className="t">{friendTitle}</span><span className="sep">·</span><span>{link?.peerName}'s chat</span></> : activeTitle && activeTitle !== 'New session' ? <><span className="t">{activeTitle}</span><span className="sep">·</span></> : null}
+            {!friendTitle && 
+            <span>Claude × Codex</span>}
           </div>
           <div className="spacer" />
-          <button className={`icon-btn press has-dot${activeShare ? ' on' : ''}`} aria-label="Shared chat" title={activeShare ? (activeShare.status === 'connected' ? `Shared with ${activeShare.peerName}` : 'Shared chat (not connected)') : 'Share this chat with a friend'} onClick={() => setUi({ shareOpen: true })}>
-            <Radio />{activeShare && <span className={`share-dot${activeShare.status === 'connected' ? ' on' : ''}`} />}
+          <button className="icon-btn press has-dot" aria-label="Link with a friend" title={link?.linked ? (link.status === 'connected' ? `Linked with ${link.peerName}` : 'Friend link (not connected)') : 'Link with a friend'} onClick={() => setUi({ shareOpen: true })}>
+            <Radio />{link?.linked && <span className={`share-dot${link.status === 'connected' ? ' on' : ''}`} />}
           </button>
           <button className={`icon-btn press${ui.activity ? ' on' : ''}`} aria-label="Toggle activity panel (Ctrl+J)" title="Activity (Ctrl+J)" onClick={() => setUi({ activity: !ui.activity })}><PanelRight /></button>
           <button className="icon-btn press" aria-label="Settings (Ctrl+,)" title="Settings (Ctrl+,)" onClick={() => setUi({ settingsOpen: true })}><SettingsIcon /></button>
