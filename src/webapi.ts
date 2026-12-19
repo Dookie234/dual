@@ -34,11 +34,17 @@ export function installWebApi() {
     const lost = down && Date.now() - downSince > 4000;
     listeners.forEach((l) => l({ type: 'connection', ok: !lost }));
   };
+  let dropped = false; // the stream broke at least once since it last opened
   const connect = () => {
     const es = new EventSource(`/api/events?t=${encodeURIComponent(token)}`);
-    es.onopen = () => setDown(false);
+    es.onopen = () => {
+      setDown(false);
+      // Any reconnect may be a different server (for example right after an update): always resync,
+      // however short the gap was.
+      if (dropped) { dropped = false; listeners.forEach((l) => l({ type: 'connection', ok: true, reconnected: true })); }
+    };
     es.onmessage = (m) => { const ev = JSON.parse(m.data) as DualEvent; listeners.forEach((l) => l(ev)); };
-    es.onerror = () => { es.close(); setDown(true); setTimeout(connect, 1500); };
+    es.onerror = () => { es.close(); dropped = true; setDown(true); setTimeout(connect, 1500); };
   };
   connect();
 

@@ -30,6 +30,10 @@ const clip = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rid = () => crypto.randomBytes(8).toString('hex');
 const NAMES = { claude: 'Claude', codex: 'Codex' };
+const VERSION = require('../package.json').version;
+const FEATURES = ['say', 'ask', 'ping'];      // events this Dual understands (sent in hello)
+const DEAD_MS = 40000;                 // no data for this long: the connection is dead, reconnect
+
 
 function cleanName(n) {
   const s = String(n || '').normalize('NFKC').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
@@ -296,13 +300,18 @@ class Link {
       this.conns.clear(); this.conns.add(res);
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.socket && res.socket.setKeepAlive(true, 15000);
-      const ping = setInterval(() => res.write(': ping\n\n'), 15000);
+      this.lastSeen = Date.now();
+      const ping = setInterval(() => {
+        res.write(': ping\n\n');
+        // the guest POSTs a ping every 15 s: if it has gone quiet, its stream is dead; drop it so it reconnects
+        if (this.peerFeatures && this.peerFeatures.includes('ping') && Date.now() - this.lastSeen > DEAD_MS * 1.5) { try { res.destroy(); } catch {} }
+      }, 15000);
       req.on('close', () => {
         clearInterval(ping);
         this.conns.delete(res);
         if (!this.conns.size && this.cfg && this.status === 'connected') this.setStatus('waiting', { lastError: `${this.peer} disconnected.` });
       });
-      this.send({ type: 'hello', name: this.name });
+      this.send({ type: 'hello', name: this.name, version: VERSION, features: FEATURES });
       this.setStatus('connected', { lastError: '' });
       this.syncAll();
       return;
@@ -313,6 +322,7 @@ class Link {
       for await (const c of req) { body += c; if (body.length > MAX_BODY) { res.writeHead(413); return res.end(); } }
       let data; try { data = JSON.parse(body); } catch { res.writeHead(400); return res.end(); }
       res.writeHead(204); res.end();
+      this.lastSeen = Date.now();
       for (const ev of Array.isArray(data.events) ? data.events.slice(0, 500) : []) this.onEvent(ev);
       return;
     }
@@ -358,16 +368,23 @@ class Link {
         const c = this.cfg;
         g.ctrl = new AbortController();
         try {
-          const r = await fetch(`http://${c.host}:${c.port}/link/events`, { headers: { Authorization: `Bearer ${c.key}`, 'X-Dual-Name': encodeURIComponent(this.name) }, signal: g.ctrl.signal });
+          const giveUp = setTimeout(() => g.ctrl.abort(), 15000); // no answer at all: the line is dead, try again
+          let r;
+          try { r = await fetch(`http://${c.host}:${c.port}/link/events`, { headers: { Authorization: `Bearer ${c.key}`, 'X-Dual-Name': encodeURIComponent(this.name) }, signal: g.ctrl.signal }); } finally { clearTimeout(giveUp); }
           if (r.status === 401) { this.setStatus('ended', { lastError: `${this.peer} ended the link. Ask for a new invite code to connect again.` }); this.guest = null; return; }
           if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
           delay = 1500;
           const reader = r.body.getReader();
+          let lastData = Date.now();
+          const watchdog = setInterval(() => { if (Date.now() - lastData > DEAD_MS) { clearInterval(watchdog); g.ctrl.abort(); } }, 5000);
+          const beat = setInterval(() => { if (this.connected()) this.send({ type: 'ping' }); }, 15000);
+          g.cleanup = () => { clearInterval(watchdog); clearInterval(beat); };
           const dec = new TextDecoder();
           let buf = '';
           for (;;) {
             const { value, done } = await reader.read();
             if (done) break;
+            lastData = Date.now();
             buf += dec.decode(value, { stream: true });
             if (buf.length > MAX_EVENT) throw new Error('event too large');
             let i;
@@ -381,8 +398,9 @@ class Link {
             }
           }
         } catch {
-          if (g.stopped) return;
+          if (g.stopped) { g.cleanup && g.cleanup(); return; }
         }
+        g.cleanup && g.cleanup();
         if (g.stopped) return;
         if (this.status !== 'offline') this.setStatus('offline', { lastError: `Can't reach ${this.peer}'s Dual. Is it open, with Tailscale on? Trying again…` });
         await sleep(delay);
@@ -404,7 +422,10 @@ class Link {
     this.chain = this.chain.then(() => fetch(`http://${c.host}:${c.port}/link/event`, {
       method: 'POST', headers: { Authorization: `Bearer ${c.key}`, 'X-Dual-Name': encodeURIComponent(this.name), 'Content-Type': 'application/json' },
       body: JSON.stringify({ events: [ev] }), signal: AbortSignal.timeout(20000),
-    }).then((r) => { if (r.status === 401) this.setStatus('ended', { lastError: `${this.peer} ended the link.` }); }).catch(() => {}));
+    }).then((r) => {
+      if (r.status === 401) this.setStatus('ended', { lastError: `${this.peer} ended the link.` });
+      else if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    }).catch(() => { if (this.guest && this.guest.ctrl) this.guest.ctrl.abort(); }));
   }
 
   summaries() {
@@ -451,10 +472,13 @@ class Link {
     if (!ev || typeof ev !== 'object' || !this.cfg) return;
     switch (ev.type) {
       case 'hello':
+        this.peerVersion = clip(String(ev.version || ''), 20) || '0.7.0 or older';
+        this.peerFeatures = Array.isArray(ev.features) ? ev.features.filter((f) => typeof f === 'string').slice(0, 20) : [];
         if (this.cfg.role === 'guest') {
           const name = cleanName(ev.name);
           if (name !== this.cfg.peerName) { this.cfg.peerName = name; this.saveCfg(); }
           this.setStatus('connected', { lastError: '' });
+          this.send({ type: 'peerinfo', version: VERSION, features: FEATURES });
           this.syncAll();
         }
         break;
@@ -496,6 +520,11 @@ class Link {
         if (ev.error) a.reject(new Error(clip(String(ev.error), 600))); else a.resolve({ text: clip(String(ev.text || ''), 100000), model: clip(ev.model, 80) || null, chat: clip(ev.chat, 120) });
         break;
       }
+      case 'ping': this.lastSeen = Date.now(); break;
+      case 'peerinfo':
+        this.peerVersion = clip(String(ev.version || ''), 20) || '';
+        this.peerFeatures = Array.isArray(ev.features) ? ev.features.filter((f) => typeof f === 'string').slice(0, 20) : [];
+        break;
       case 'ended':
         if (this.cfg.role === 'guest') {
           if (this.guest) this.guest.stopped = true;
@@ -522,9 +551,18 @@ class Link {
   say(chatId, text, target) {
     if (!this.connected()) return Promise.reject(new Error(`${this.peer}'s Dual is not connected.`));
     if (!okId(chatId) || !String(text || '').trim()) return Promise.reject(new Error('Nothing to send.'));
+    const old = `${this.peer}'s Dual${this.peerVersion ? ` (${this.peerVersion})` : ''} is too old to receive messages. Ask ${this.peer} to update Dual: Settings → Updates → Check for updates.`;
+    if (this.peerFeatures && this.peerFeatures.length && !this.peerFeatures.includes('say')) return Promise.reject(new Error(old));
     const reqId = rid();
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.asks.delete(reqId); reject(new Error(`${this.peer}'s Dual didn't respond.`)); }, 30000);
+      const timer = setTimeout(() => {
+        this.asks.delete(reqId);
+        reject(new Error(this.peerFeatures && this.peerFeatures.length
+          ? `${this.peer}'s Dual didn't respond. The connection may have dropped: Dual is reconnecting, try again in a moment.`
+          : `${this.peer}'s Dual didn't respond. It is probably an older version: ask ${this.peer} to update Dual (Settings → Updates → Check for updates), then try again.`));
+        if (this.guest && this.guest.ctrl) this.guest.ctrl.abort(); // reconnect and resync
+        else for (const res of this.conns) { try { res.destroy(); } catch {} } // host: make the guest reconnect
+      }, 20000);
       this.asks.set(reqId, { reqId, resolve, reject, timer });
       this.send({ type: 'say', reqId, chatId, text: clip(String(text), 20000), target: ['claude', 'codex'].includes(target) ? target : 'both', fromName: this.name });
     });

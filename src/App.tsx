@@ -32,6 +32,14 @@ export default function App() {
   const actOverlay = width < 1200;
   const firstTheme = useRef(true);
 
+  // While an update installs, keep asking: as soon as the new version answers, init() reloads into it.
+  const installing = useStore((s) => s.update?.stage === 'installing');
+  useEffect(() => {
+    if (!installing) return;
+    const t = setInterval(() => { useStore.getState().init().catch(() => {}); }, 2000);
+    return () => clearInterval(t);
+  }, [installing]);
+
   useEffect(() => {
     const off = window.dual.onEvent((ev) => useStore.getState().apply(ev));
     useStore.getState().init();

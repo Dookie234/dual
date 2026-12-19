@@ -246,9 +246,16 @@ function watchLifetime() {
     if (!process.env.DUAL_NO_UPDATE) updater.start();
   };
   server.once('listening', started);
-  server.once('error', (e) => {
-    if (HANDOFF && e.code === 'EADDRINUSE') return server.listen(0, '127.0.0.1'); // port taken: a new window instead
+  // After an update the old server may still be letting go of the port: keep trying it for a while,
+  // because the open window only knows that port. Only then fall back to a new port (and a new window).
+  let tries = 0;
+  const onError = (e) => {
+    if (HANDOFF && e.code === 'EADDRINUSE') {
+      if (++tries <= 40) { setTimeout(() => { server.once('error', onError); server.listen(HANDOFF.port, '127.0.0.1'); }, 500); return; }
+      return server.listen(0, '127.0.0.1');
+    }
     throw e;
-  });
+  };
+  server.once('error', onError);
   server.listen(Number(process.env.DUAL_PORT) || (HANDOFF && HANDOFF.port) || 0, '127.0.0.1');
 })();

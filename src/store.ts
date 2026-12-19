@@ -98,7 +98,7 @@ export const useStore = create<State>((set, get) => ({
         return { friendMsgs: { ...s.friendMsgs, [ev.chatId]: next } };
       }); break;
       case 'connection':
-        if (ev.ok && get().offline) { set({ offline: false }); get().init().catch(() => {}); const id = get().activeId; if (id) get().open(id).catch(() => {}); }
+        if (ev.ok && (get().offline || ev.reconnected)) { set({ offline: false }); get().init().catch(() => {}); const id = get().activeId; if (id) get().open(id).catch(() => {}); }
         else if (!ev.ok && !get().offline) set({ offline: true });
         break;
       case 'system-theme':

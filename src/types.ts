@@ -138,7 +138,7 @@ export type DualEvent =
   | { type: 'toast'; level: 'info' | 'warning' | 'error' | 'success'; text: string }
   | { type: 'system-theme'; dark: boolean }
   | { type: 'limits'; limits: Limits }
-  | { type: 'connection'; ok: boolean }
+  | { type: 'connection'; ok: boolean; reconnected?: boolean }
   | { type: 'update'; status: UpdateStatus }
   | { type: 'link'; link: LinkInfo }
   | { type: 'friend-messages'; chatId: string; full: boolean; messages: Message[] };
