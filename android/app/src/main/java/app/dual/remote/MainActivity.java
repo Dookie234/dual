@@ -7,7 +7,9 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowInsets;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -51,6 +53,18 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
+        // Android 15+ draws apps edge to edge: keep Dual clear of the status bar, the navigation bar,
+        // camera cutouts and the keyboard.
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+                return WindowInsets.CONSUMED;
+            }
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
         setContentView(root);
         String url = savedUrl();
         if (url == null) showSetup(null); else openDual(url);
