@@ -116,9 +116,9 @@ Each agent keeps its own CLI session; on its turn it receives only what it hasn'
 
 ## Remote control from your phone (Android)
 
-1. Install [Tailscale](https://tailscale.com) on the PC and the phone, signed in to the same account.
+1. Put the phone on the same Wi-Fi as the PC. (Or, to use it from anywhere, choose Tailscale in Settings → Remote and install [Tailscale](https://tailscale.com) on both.)
 2. Install **Dual Remote** on the phone: download [DualRemote.apk](https://github.com/Dookie234/dual/releases/latest/download/DualRemote.apk) (allow installing from your browser when Android asks).
 3. On the PC: Dual → Settings → **Remote** → turn on *Allow remote control* → **Show QR code**.
 4. Open Dual Remote on the phone and tap **Scan QR code**.
 
-You get your chats, your friend's chats (when you are linked), and you can send prompts, stop and steer the agents. Each phone has its own key; remove a phone in Settings → Remote to cut it off. Dual only listens for phones on its Tailscale address.
+You get your chats, your friend's chats (when you are linked), and you can send prompts, stop and steer the agents. Each phone has its own key; remove a phone in Settings → Remote to cut it off. The first time, Windows may ask to allow Node.js through the firewall: allow it, or phones can't connect over Wi-Fi.

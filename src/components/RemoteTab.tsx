@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { Smartphone, Trash2, Plus, X, Copy } from 'lucide-react';
 import type { RemoteInfo } from '../types';
 import { isRemoteClient, androidApp } from '../webapi';
-import { Switch, timeAgo } from './ui';
+import { Switch, timeAgo, Segmented } from './ui';
 
 const APK_URL = 'https://github.com/Dookie234/dual/releases/latest/download/DualRemote.apk';
 
@@ -55,27 +55,32 @@ function PcSide() {
     <>
       <h3>Remote</h3>
       <p className="muted" style={{ marginTop: -12, fontSize: 13, lineHeight: 1.55 }}>
-        Control Dual from your phone: see your chats and your friend's, send prompts, stop and steer the agents. It works over Tailscale, so your phone needs the Tailscale app, signed in to the same account as this PC.
+        Control Dual from your phone: see your chats and your friend's, send prompts, stop and steer the agents.
       </p>
       <div className="field">
-        <div><div className="lbl">Allow remote control</div><div className="hint">{info?.enabled ? (info.listening ? `Listening on your Tailscale address ${info.ip}:${info.port}` : info.error || 'Starting…') : 'Off: no phone can connect.'}</div></div>
+        <div><div className="lbl">Allow remote control</div><div className="hint">{info?.enabled ? (info.listening ? `Listening on ${info.ip}:${info.port}` : info.error || 'Starting…') : 'Off: no phone can connect.'}</div></div>
         <Switch on={!!info?.enabled} onChange={(v) => run(async () => setInfo(await window.dual.remoteSet({ enabled: v })))} label="Allow remote control" />
       </div>
-      {info && !info.tailscale && <div className="share-err" style={{ marginTop: 8 }}>Tailscale isn't connected on this PC. Open Tailscale and sign in first.</div>}
+      <div className="field">
+        <div><div className="lbl">Connect over</div><div className="hint">{info?.network === 'tailscale' ? 'Tailscale: works from anywhere, the phone needs the Tailscale app.' : 'Wi-Fi: the phone must be on the same Wi-Fi as this PC.'}</div></div>
+        <Segmented id="remote-net" value={info?.network || 'wifi'} onChange={(v) => run(async () => setInfo(await window.dual.remoteSet({ network: v })))} options={[{ value: 'wifi' as const, label: 'Wi-Fi' }, { value: 'tailscale' as const, label: 'Tailscale' }]} />
+      </div>
+      {info && info.network === 'tailscale' && !info.tailscale && <div className="share-err" style={{ marginTop: 8 }}>Tailscale isn't connected on this PC. Open Tailscale and sign in first.</div>}
+      {info && info.network === 'wifi' && !info.canWifi && <div className="share-err" style={{ marginTop: 8 }}>This PC isn't on a Wi-Fi or local network right now.</div>}
 
       <div className="field col">
-        <div><div className="lbl">Pair a phone</div><div className="hint">1. Install the Dual Remote app (Android): <a href={APK_URL} target="_blank" rel="noreferrer">download the APK</a>. 2. Turn on Tailscale on the phone. 3. Scan the QR code with the app.</div></div>
+        <div><div className="lbl">Pair a phone</div><div className="hint">1. Install the Dual Remote app (Android): <a href={APK_URL} target="_blank" rel="noreferrer">download the APK</a>. {info?.network === 'tailscale' ? '2. Turn on Tailscale on the phone.' : '2. Connect the phone to the same Wi-Fi as this PC.'} 3. Scan the QR code with the app.</div></div>
         {!qr ? (
           <div className="row" style={{ display: 'flex', gap: 8 }}>
             <input className="input" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} aria-label="Phone name" style={{ flex: 1 }} />
-            <button className="btn primary press" disabled={busy || (info ? !info.tailscale : true)} onClick={add}><Plus />Show QR code</button>
+            <button className="btn primary press" disabled={busy || !info || (info.network === 'tailscale' ? !info.tailscale : !info.canWifi && !info.tailscale)} onClick={add}><Plus />Show QR code</button>
           </div>
         ) : (
           <div className="qr-box">
             <div className="qr" dangerouslySetInnerHTML={{ __html: qr.svg }} aria-label="QR code for pairing" role="img" />
             <div className="qr-side">
               <div className="lbl">Scan with the Dual Remote app</div>
-              <div className="hint">Or with the phone's camera to open Dual in the browser. This code is a key to your Dual: don't share it. It only works for phones in your tailnet.</div>
+              <div className="hint">Or with the phone's camera to open Dual in the browser. This code is a key to your Dual: don't share it. Only show it to people you trust.</div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="btn secondary press" onClick={() => { navigator.clipboard.writeText(qr.url).then(() => setCopied(true)); }}><Copy />{copied ? 'Copied' : 'Copy link'}</button>
                 <button className="btn secondary press" onClick={() => { setQr(null); setCopied(false); }}><X />Done</button>

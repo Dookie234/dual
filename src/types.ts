@@ -79,7 +79,7 @@ export interface SessionMeta {
 }
 
 export interface RemoteDevice { id: string; name: string; createdAt: number; lastSeen: number; online: boolean }
-export interface RemoteInfo { enabled: boolean; tailscale: boolean; ip: string | null; port: number | null; error: string; listening: boolean; devices: RemoteDevice[] }
+export interface RemoteInfo { enabled: boolean; tailscale: boolean; network: 'wifi' | 'tailscale'; canWifi: boolean; ip: string | null; port: number | null; error: string; listening: boolean; devices: RemoteDevice[] }
 
 export type LinkStatus = 'off' | 'waiting' | 'connected' | 'connecting' | 'offline' | 'ended';
 export interface FriendChat { id: string; title: string; updatedAt: number; createdAt: number; running: boolean; preview: string; pinned: boolean }
@@ -198,7 +198,7 @@ export interface DualApi {
   updateDismiss(): Promise<UpdateStatus>;
   updateRetry(): Promise<UpdateStatus>;
   remoteInfo(): Promise<RemoteInfo>;
-  remoteSet(patch: { enabled?: boolean }): Promise<RemoteInfo>;
+  remoteSet(patch: { enabled?: boolean; network?: 'wifi' | 'tailscale' }): Promise<RemoteInfo>;
   remoteAdd(name: string): Promise<{ url: string; id: string; info: RemoteInfo }>;
   remoteRemove(id: string): Promise<RemoteInfo>;
   linkInfo(): Promise<LinkInfo>;

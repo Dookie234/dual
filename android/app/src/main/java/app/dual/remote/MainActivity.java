@@ -34,7 +34,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 
 /**
  * Dual Remote: a remote control for Dual on your PC.
- * Scan the QR code from Dual (Settings > Remote), then Dual's own interface opens here, over Tailscale.
+ * Scan the QR code from Dual (Settings > Remote), then Dual's own interface opens here, over Wi-Fi or Tailscale.
  */
 public class MainActivity extends Activity {
     private static final String PREFS = "dual";
@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         col.addView(title);
         TextView body = text("Control Dual on your PC from here.\n\n"
-                + "1. Turn on Tailscale on this phone (same account as the PC).\n"
+                + "1. Connect this phone to the same Wi-Fi as the PC (or turn on Tailscale).\n"
                 + "2. On the PC, open Dual → Settings → Remote → Show QR code.\n"
                 + "3. Scan it.", 15, TEXT2);
         body.setLineSpacing(0, 1.25f);
@@ -176,7 +176,7 @@ public class MainActivity extends Activity {
         TextView title = text("Can't reach Dual", 24, TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         col.addView(title);
-        col.addView(text("Check that:\n• Dual is open on your PC\n• Settings → Remote → \"Allow remote control\" is on\n• Tailscale is on, on both the PC and this phone", 15, TEXT2), margins(0, dp(12), 0, dp(24)));
+        col.addView(text("Check that:\n• Dual is open on your PC\n• Settings → Remote → \"Allow remote control\" is on\n• This phone is on the same Wi-Fi as the PC (or Tailscale is on, on both)", 15, TEXT2), margins(0, dp(12), 0, dp(24)));
         Button retry = button("Try again", true);
         retry.setOnClickListener(v -> openDual(url));
         col.addView(retry, margins(0, 0, 0, dp(10)));
