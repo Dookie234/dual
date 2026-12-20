@@ -41,6 +41,25 @@ export default function App() {
     return () => clearInterval(t);
   }, [installing]);
 
+  // Dual Remote (Android): tell the app what is running, for its status-bar chip and "done" notifications,
+  // and let a tapped notification open its chat.
+  useEffect(() => {
+    const a = androidApp();
+    if (!ready || !a || !a.status) return;
+    (window as unknown as { __dualOpen?: (id: string) => void }).__dualOpen = (id) => { useStore.getState().open(id); useStore.getState().setUi({ sidebar: false, settingsOpen: false }); };
+    let last = '';
+    const send = () => {
+      const list = useStore.getState().sessions;
+      const json = JSON.stringify({
+        running: list.filter((s) => s.running).map((s) => ({ id: s.id, title: s.title || 'New session' })),
+        recent: list.slice(0, 30).map((s) => ({ id: s.id, title: s.title || 'New session', preview: (s.preview || '').slice(0, 300) })),
+      });
+      if (json !== last) { last = json; try { a.status!(json); } catch { /* app went away */ } }
+    };
+    send();
+    return useStore.subscribe((st, prev) => { if (st.sessions !== prev.sessions) send(); });
+  }, [ready]);
+
   const [unpaired, setUnpaired] = useState(false);
   useEffect(() => {
     const onUnpaired = () => setUnpaired(true);
@@ -137,7 +156,7 @@ export default function App() {
             <AnimatePresence>
               {ui.activity && <motion.div key="a-scrim" className="scrim" onClick={() => setUi({ activity: false })} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
               {ui.activity && (
-                <motion.div key="a-panel" style={{ position: 'absolute', inset: width < 560 ? 'auto 0 0 0' : '0 0 0 auto', zIndex: 40 }}
+                <motion.div key="a-panel" style={{ position: 'absolute', inset: width < 560 ? 'auto 0 0 0' : '0 0 0 auto', height: width < 560 ? '72%' : undefined, zIndex: 40 }}
                   initial={width < 560 ? { y: '100%' } : { x: 300 }} animate={width < 560 ? { y: 0 } : { x: 0 }} exit={width < 560 ? { y: '100%', transition: { duration: 0.2 } } : { x: 300, transition: { duration: 0.2 } }} transition={panel}>
                   <ActivityPanel overlay />
                 </motion.div>

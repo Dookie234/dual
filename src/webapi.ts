@@ -11,7 +11,7 @@ export function imageUrl(file: string): string | null {
 /** True when this page runs on a phone (remote control), not in the PC's own window. */
 export const isRemoteClient = () => !/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
 /** The Dual Remote Android app adds this to the page. */
-export const androidApp = () => (window as unknown as { DualAndroid?: { rescan(): void } }).DualAndroid;
+export const androidApp = () => (window as unknown as { DualAndroid?: { rescan(): void; status?(json: string): void } }).DualAndroid;
 export const IMAGE_RE = /\.(png|jpe?g|gif|webp)$/i;
 
 export function installWebApi() {

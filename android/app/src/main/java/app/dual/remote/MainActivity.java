@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     private static final int TEXT2 = Color.parseColor("#9A9A9A");
 
     private WebView web;
+    private String pendingOpen; // a chat to open, from a tapped notification
     private FrameLayout root;
     private boolean pageFailed;
 
@@ -68,6 +69,11 @@ public class MainActivity extends Activity {
         setContentView(root);
         String url = savedUrl();
         if (url == null) showSetup(null); else openDual(url);
+        pendingOpen = getIntent() == null ? null : getIntent().getStringExtra(LiveService.EXTRA_OPEN);
+        // notifications: the status-bar chip while agents work, and "done" when they finish
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 1);
+        }
     }
 
     private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
@@ -210,6 +216,41 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public void rescan() { runOnUiThread(() -> { forget(); scan(); }); }
+        /** What is running in Dual now (JSON), for the status-bar chip and notifications. */
+        @JavascriptInterface
+        public void status(String json) {
+            runOnUiThread(() -> {
+                LiveService.report(MainActivity.this, json);
+                if (pendingOpen != null) openChat(pendingOpen);
+            });
+        }
+    }
+
+    private void openChat(String id) {
+        pendingOpen = null;
+        if (web == null || !id.matches("[A-Za-z0-9_-]{1,80}")) return;
+        web.evaluateJavascript("window.__dualOpen && window.__dualOpen('" + id + "')", null);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String id = intent.getStringExtra(LiveService.EXTRA_OPEN);
+        if (id != null) openChat(id);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        LiveService.appVisible = true;
+        // the user is looking: clear "done" notifications
+        try { LiveService.nm(this).getActiveNotifications(); for (android.service.notification.StatusBarNotification n : LiveService.nm(this).getActiveNotifications()) if (n.getId() >= 100) LiveService.nm(this).cancel(n.getId()); } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        LiveService.appVisible = false;
     }
 
     @Override
