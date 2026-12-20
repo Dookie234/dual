@@ -6,6 +6,8 @@ import rehypeKatex from 'rehype-katex';
 import rehypeHighlight from 'rehype-highlight';
 import { Check, Copy } from 'lucide-react';
 import { IconSwap } from './ui';
+import { isLocalFile, fileUrl, openFile } from './FileViewer';
+import { useStore } from '../store';
 
 function textOf(node: ReactNode): string {
   if (node == null || typeof node === 'boolean') return '';
@@ -41,12 +43,22 @@ function Pre({ children }: { children?: ReactNode }) {
 
 // Model output is untrusted: raw HTML is not rendered (react-markdown escapes it by default).
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  // links to files on the PC open in Dual's file viewer (null in a friend's chat: their files aren't here)
+  const sid = useStore((s) => (s.friendActive ? null : s.activeId));
   return (
     <div className="md">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }], [rehypeHighlight, { detect: false, ignoreMissing: true }]]}
-        components={{ pre: Pre, a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a> }}
+        components={{
+          pre: Pre,
+          a: ({ href, children }) => isLocalFile(href)
+            ? <a href="#" className="file-link" onClick={(e) => { e.preventDefault(); openFile(sid, href!); }}>{children}</a>
+            : <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+          img: ({ src, alt }) => typeof src === 'string' && isLocalFile(src) && sid
+            ? <img src={fileUrl(sid, src)} alt={alt || ''} className="md-img" onClick={() => openFile(sid, src)} />
+            : <img src={typeof src === 'string' ? src : undefined} alt={alt || ''} className="md-img" />,
+        }}
       >
         {text}
       </ReactMarkdown>

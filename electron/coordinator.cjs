@@ -225,6 +225,40 @@ class Coordinator {
   }
 
   /** Saves a pasted/dropped image (data: URL) and returns its file path. */
+  /** A file sent from a phone: saved under Dual's attachments, then attached by path. */
+  saveUpload(name, dataUrl) {
+    const m = /^data:[^;,]*(?:;[^;,]*)*;base64,([A-Za-z0-9+/=]*)$/.exec(String(dataUrl || ''));
+    if (!m) throw new Error('Could not read that file.');
+    const buf = Buffer.from(m[1], 'base64');
+    if (buf.length > 25 * 1024 * 1024) throw new Error('Files can be up to 25 MB.');
+    const safe = String(name || 'file').normalize('NFKC').replace(/[^\p{L}\p{N} ._()-]/gu, '_').replace(/^\.+/, '').slice(-80) || 'file';
+    const dir = path.join(this.store.dir, 'attachments');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${uid().slice(0, 6)}-${safe}`);
+    fs.writeFileSync(file, buf);
+    return file;
+  }
+
+  /**
+   * A file an agent linked to in a chat ("studio/shot.jpg", "C:\\...\\shot.jpg", "file:///..."), as a full path.
+   * Phones only get files inside the chat's folder or Dual's attachments; the PC's own window gets any path.
+   */
+  resolveFile(sessionId, p, fromPhone) {
+    const s = this.sessions.get(String(sessionId || ''));
+    let raw = String(p || '').trim();
+    if (!raw || raw.length > 1000) throw new Error('No file.');
+    if (/^file:/i.test(raw)) { try { raw = decodeURIComponent(new URL(raw).pathname).replace(/^\/([A-Za-z]:)/, '$1'); } catch { throw new Error('Bad file link.'); } }
+    else { try { raw = decodeURIComponent(raw); } catch {} }
+    const base = s && s.cwd && fs.existsSync(s.cwd) ? s.cwd : null;
+    const abs = path.isAbsolute(raw) ? path.resolve(raw) : base ? path.resolve(base, raw) : null;
+    if (!abs) throw new Error("This chat has no folder yet, so the file can't be found.");
+    const inside = (dir) => { const rel = path.relative(dir, abs); return rel && !rel.startsWith('..') && !path.isAbsolute(rel); };
+    if (fromPhone && !(base && inside(base)) && !inside(path.join(this.store.dir, 'attachments'))) throw new Error("Phones can only open files from this chat's folder.");
+    let st; try { st = fs.statSync(abs); } catch { throw new Error(`File not found: ${path.basename(abs)}`); }
+    if (!st.isFile()) throw new Error('That is a folder, not a file.');
+    return abs;
+  }
+
   saveImage(dataUrl) {
     const m = /^data:image\/(png|jpeg|jpg|gif|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
     if (!m) throw new Error('Only PNG, JPEG, GIF or WebP images can be pasted.');

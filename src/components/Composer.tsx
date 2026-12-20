@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isRemoteClient } from '../webapi';
 import { ArrowUp, Cpu, Zap, ChevronDown, Lock, Paperclip, PencilLine, ShieldAlert, Square, X, Loader2 } from 'lucide-react';
 import { useStore } from '../store';
 import { CLAUDE_EFFORTS, CLAUDE_MODELS, ModelPanel, fastTier, isFast, loadCodexModels, shortModel, useCodexModels } from './ModelPicker';
@@ -62,6 +63,19 @@ export function Composer({ centered = false }: { centered?: boolean }) {
       } catch (e) { toast('error', (e as Error).message); }
     }
     return true;
+  };
+  /** Files picked on a phone: images go through the image path (previews), others are uploaded to the PC. */
+  const phoneFiles = useRef<HTMLInputElement>(null);
+  const uploadFiles = async (files: File[]) => {
+    await addImages(files);
+    for (const f of files.filter((x) => !x.type.startsWith('image/'))) {
+      if (f.size > 25 * 1024 * 1024) { toast('error', `${f.name} is larger than 25 MB.`); continue; }
+      try {
+        const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+        const file = await window.dual.saveUpload(f.name, dataUrl);
+        setAttachments((a) => [...new Set([...a, file])]);
+      } catch (e) { toast('error', (e as Error).message); }
+    }
   };
   const onPaste = (e: React.ClipboardEvent) => {
     const files = [...e.clipboardData.files];
@@ -296,13 +310,17 @@ export function Composer({ centered = false }: { centered?: boolean }) {
           aria-label="Message"
         />
         <div className="composer-row">
-          <button className="chip-btn round press" aria-label="Attach files" title="Attach files" onClick={async () => { const f = await window.dual.pickFiles(); if (f.length) setAttachments([...new Set([...attachments, ...f])]); }}><Paperclip /></button>
+          <button className="chip-btn round press" aria-label="Attach files" title="Attach files" onClick={async () => {
+            if (isRemoteClient()) return phoneFiles.current?.click(); // the PC's file dialog can't open on a phone
+            const f = await window.dual.pickFiles(); if (f.length) setAttachments([...new Set([...attachments, ...f])]);
+          }}><Paperclip /></button>
+          <input ref={phoneFiles} type="file" multiple hidden onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ''; if (fs.length) uploadFiles(fs); }} />
           <button ref={agentBtn} className="chip-btn press" data-open={menu === 'agent'} onClick={() => setMenu(menu === 'agent' ? null : 'agent')} aria-haspopup="menu">
             {target === 'both' ? <Logo size={16} /> : <AgentMark role={target} size={13} />}
             <span className="lbl">{target === 'both' ? `${AGENT_NAME[starter]} first` : AGENT_NAME[target]}</span><ChevronDown className="chev" />
           </button>
-          <button ref={modeBtn} className="chip-btn press" data-open={menu === 'mode'} onClick={() => setMenu(menu === 'mode' ? null : 'mode')} aria-haspopup="menu" disabled={target !== 'both'} style={target !== 'both' ? { opacity: 0.45 } : undefined}>
-            <span className="lbl">{MODE_LABEL[mode]}</span><ChevronDown className="chev" />
+          <button ref={modeBtn} className="chip-btn press" data-open={menu === 'mode'} onClick={() => setMenu(menu === 'mode' ? null : 'mode')} aria-haspopup="menu" title={target === 'both' ? MODE_LABEL[mode] : 'Modes are for both agents: picking one switches to both'} style={target !== 'both' ? { opacity: 0.6 } : undefined}>
+            <span className="lbl mode-lbl">{target === 'both' ? MODE_LABEL[mode] : 'Mode'}</span><ChevronDown className="chev" />
           </button>
           <button ref={permBtn} className={`chip-btn press${permission === 'full' ? ' warn' : ''}`} data-open={menu === 'perm'} onClick={() => setMenu(menu === 'perm' ? null : 'perm')} aria-haspopup="menu" title={P.desc}>
             <P.Icon /><span className="lbl">{P.label}</span>
@@ -332,9 +350,9 @@ export function Composer({ centered = false }: { centered?: boolean }) {
         <MenuItem icon={<AgentMark role="codex" size={13} />} selected={target === 'codex'} onClick={() => { setOpt({ target: 'codex' }); setMenu(null); }}>Codex only</MenuItem>
       </Popover>
       <Popover open={menu === 'mode'} onClose={() => setMenu(null)} anchor={modeBtn} width={290}>
-        <div className="menu-label">Collaboration mode</div>
+        <div className="menu-label">{target === 'both' ? 'Collaboration mode' : 'Collaboration mode · switches to both agents'}</div>
         {MODES.map((m) => (
-          <MenuItem key={m} selected={mode === m} desc={m === 'build-review' ? `${AGENT_NAME[settings.builder]} builds, ${AGENT_NAME[settings.builder === 'claude' ? 'codex' : 'claude']} reviews` : MODE_HINT[m]} onClick={() => { setOpt({ mode: m }); setMenu(null); }}>{MODE_LABEL[m]}</MenuItem>
+          <MenuItem key={m} selected={mode === m} desc={m === 'build-review' ? `${AGENT_NAME[settings.builder]} builds, ${AGENT_NAME[settings.builder === 'claude' ? 'codex' : 'claude']} reviews` : MODE_HINT[m]} onClick={() => { setOpt(target === 'both' ? { mode: m } : { mode: m, target: 'both' }); setMenu(null); }}>{MODE_LABEL[m]}</MenuItem>
         ))}
       </Popover>
       <Popover open={menu === 'perm'} onClose={() => setMenu(null)} anchor={permBtn} width={300}>

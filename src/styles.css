@@ -513,6 +513,7 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 }
 @media (max-width: 560px) {
   .chip-btn .lbl { display: none; }
+  .chip-btn .lbl.mode-lbl { display: inline; max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .empty h1 { font-size: 28px; }
   /* activity: a bottom sheet over the chat */
   .activity.overlay { top: 0; left: 0; right: 0; bottom: 0; width: auto; height: auto; border-left: 0; border-top: 1px solid var(--border); border-radius: var(--r-lg) var(--r-lg) 0 0; }
@@ -844,3 +845,16 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 /* phones: no keyboard shortcut hints */
 @media (pointer: coarse) { .side-btn kbd, .composer-hint { display: none; } }
 @media (prefers-color-scheme: light) { .unpaired { background: #fafafa; color: #111; } }
+
+/* ---------- file viewer (files agents link to) */
+.file-scrim { z-index: 90; }
+.file-view { width: min(1000px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); overflow: hidden; }
+.file-head { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
+.file-name { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-body { flex: 1; overflow: auto; min-height: 120px; display: grid; place-items: center; background: var(--bg); }
+.file-body img { max-width: 100%; max-height: calc(100dvh - 140px); object-fit: contain; display: block; }
+.file-body pre { align-self: start; justify-self: stretch; margin: 0; padding: 16px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.file-msg { color: var(--text-2); padding: 24px; text-align: center; font-size: 14px; }
+.md img.md-img { max-width: 100%; border-radius: var(--r-md); cursor: zoom-in; }
+.md a.file-link { text-decoration-style: dashed; }
+@media (max-width: 560px) { .file-view { border-radius: 0; height: 100%; border: 0; } }

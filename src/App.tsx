@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { PanelLeft, PanelRight, Radio, Settings as SettingsIcon , Loader2 } from 'lucide-react';
 import { ShareDialog } from './components/ShareDialog';
+import { FileViewer } from './components/FileViewer';
 import { isRemoteClient, androidApp } from './webapi';
 import { useStore } from './store';
 import { Sidebar } from './components/Sidebar';
@@ -169,7 +170,8 @@ export default function App() {
           )}
         </div>
         <SettingsModal />
-        <ShareDialog />
+        <FileViewer />
+      <ShareDialog />
         <Toasts />
         <UpdateDialog />
         {offline && !updating && (

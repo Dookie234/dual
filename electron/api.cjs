@@ -29,6 +29,8 @@ function createApi(coord, host, updater, link, remote) {
     settings: (patch) => coord.setSettings(patch),
     limits: () => coord.limits,
     saveImage: (dataUrl) => coord.saveImage(dataUrl),
+    saveUpload: (name, dataUrl) => coord.saveUpload(name, dataUrl),
+    openFile: (sessionId, p) => host.openPath(coord.resolveFile(sessionId, p, false)),
     codexModels: () => coord.codexModels().catch(() => []),
     refreshLimits: (which) => coord.refreshLimits(which),
     connections,

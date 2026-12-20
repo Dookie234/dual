@@ -9,6 +9,8 @@ export function imageUrl(file: string): string | null {
   return t ? `/attachments/${encodeURIComponent(file.split(/[\\/]/).pop()!)}?t=${encodeURIComponent(t)}` : null;
 }
 /** True when this page runs on a phone (remote control), not in the PC's own window. */
+/** The key this page uses (for links to files, which can't carry a header). */
+export const dualToken = () => sessionStorage.getItem('dual-token') || '';
 export const isRemoteClient = () => !/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
 /** The Dual Remote Android app adds this to the page. */
 export const androidApp = () => (window as unknown as { DualAndroid?: { rescan(): void; status?(json: string): void } }).DualAndroid;
@@ -59,7 +61,7 @@ export function installWebApi() {
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   mq.addEventListener('change', () => listeners.forEach((l) => l({ type: 'system-theme', dark: mq.matches })));
 
-  const names = ['init', 'session', 'create', 'update', 'remove', 'send', 'stop', 'next', 'btw', 'regenerate', 'settings', 'limits', 'saveImage', 'codexModels', 'updateStatus', 'updateCheck', 'updateDownload', 'updateInstall', 'updateCancel', 'updateLater', 'updateDismiss', 'updateRetry', 'remoteInfo', 'remoteSet', 'remoteAdd', 'remoteRemove', 'linkInfo', 'linkInvite', 'linkJoin', 'linkSet', 'linkStop', 'friendChat', 'friendSay', 'skills', 'toggleSkill', 'addSkillFolder', 'createSkill', 'removeSkill', 'refreshLimits', 'connections', 'pickFiles', 'pickFolder', 'openPath'] as const;
+  const names = ['init', 'session', 'create', 'update', 'remove', 'send', 'stop', 'next', 'btw', 'regenerate', 'settings', 'limits', 'saveImage', 'codexModels', 'updateStatus', 'updateCheck', 'updateDownload', 'updateInstall', 'updateCancel', 'updateLater', 'updateDismiss', 'updateRetry', 'saveUpload', 'openFile', 'remoteInfo', 'remoteSet', 'remoteAdd', 'remoteRemove', 'linkInfo', 'linkInvite', 'linkJoin', 'linkSet', 'linkStop', 'friendChat', 'friendSay', 'skills', 'toggleSkill', 'addSkillFolder', 'createSkill', 'removeSkill', 'refreshLimits', 'connections', 'pickFiles', 'pickFolder', 'openPath'] as const;
   const api = Object.fromEntries(names.map((n) => [n, call(n)])) as unknown as DualApi;
   api.theme = async (mode) => (mode === 'dark' ? true : mode === 'light' ? false : mq.matches);
   api.onEvent = (cb) => { listeners.add(cb); return () => listeners.delete(cb); };

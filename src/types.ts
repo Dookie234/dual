@@ -188,6 +188,8 @@ export interface DualApi {
   connections(): Promise<Record<AgentId, ConnectionInfo>>;
   limits(): Promise<Limits>;
   saveImage(dataUrl: string): Promise<string>;
+  saveUpload(name: string, dataUrl: string): Promise<string>;
+  openFile(sessionId: string, path: string): Promise<void>;
   codexModels(): Promise<CodexModel[]>;
   updateStatus(): Promise<UpdateStatus | null>;
   updateCheck(): Promise<UpdateStatus>;

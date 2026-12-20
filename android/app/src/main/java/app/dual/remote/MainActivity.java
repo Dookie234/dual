@@ -16,6 +16,9 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.app.DownloadManager;
+import android.os.Environment;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -46,6 +49,8 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private String pendingOpen; // a chat to open, from a tapped notification
+    private ValueCallback<Uri[]> filePick; // the page is waiting for files the user picks
+    private static final int PICK = 7;
     private FrameLayout root;
     private boolean pageFailed;
 
@@ -169,7 +174,10 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 String u = req.getUrl().toString();
-                if (u.startsWith(origin + "/")) return false;
+                if (u.startsWith(origin + "/")) {
+                    String path = req.getUrl().getPath();
+                    return !(path == null || path.equals("/") || path.startsWith("/assets/") || path.startsWith("/api/") || path.startsWith("/files") || path.startsWith("/attachments/"));
+                }
                 // links in chats open in the phone's browser, never inside the remote
                 try { startActivity(new Intent(Intent.ACTION_VIEW, req.getUrl())); } catch (Exception ignored) {}
                 return true;
@@ -181,7 +189,32 @@ public class MainActivity extends Activity {
                 if (req.isForMainFrame() && !pageFailed) { pageFailed = true; showOffline(url); }
             }
         });
-        web.setWebChromeClient(new WebChromeClient());
+        // the paperclip: the page asks for files, Android's picker answers
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (filePick != null) filePick.onReceiveValue(null);
+                filePick = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try { startActivityForResult(Intent.createChooser(i, "Attach files"), PICK); }
+                catch (Exception e) { filePick = null; Toast.makeText(MainActivity.this, "No file picker on this phone.", Toast.LENGTH_LONG).show(); return false; }
+                return true;
+            }
+        });
+        // files from Dual's file viewer: saved to Downloads
+        web.setDownloadListener((dlUrl, ua, disposition, mime, length) -> {
+            if (!dlUrl.startsWith(origin + "/")) return;
+            try {
+                String name = android.webkit.URLUtil.guessFileName(dlUrl, disposition, mime);
+                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(dlUrl))
+                        .setTitle(name)
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+                Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
+            } catch (Exception e) { Toast.makeText(this, "Couldn't download: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+        });
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.loadUrl(url);
     }
@@ -224,6 +257,21 @@ public class MainActivity extends Activity {
                 if (pendingOpen != null) openChat(pendingOpen);
             });
         }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (req != PICK || filePick == null) return;
+        Uri[] picked = null;
+        if (result == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                picked = new Uri[data.getClipData().getItemCount()];
+                for (int i = 0; i < picked.length; i++) picked[i] = data.getClipData().getItemAt(i).getUri();
+            } else if (data.getData() != null) picked = new Uri[] { data.getData() };
+        }
+        filePick.onReceiveValue(picked); // null = cancelled: the page must always get an answer
+        filePick = null;
     }
 
     private void openChat(String id) {

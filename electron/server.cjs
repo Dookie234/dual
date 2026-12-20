@@ -66,7 +66,7 @@ let updater = null;
 let link = null;
 let remote = null;
 // What a paired phone may not do: these open windows or dialogs on the PC, or manage phone pairing.
-const REMOTE_BLOCKED = new Set(['pickFiles', 'pickFolder', 'openPath', 'addSkillFolder', 'remoteSet', 'remoteAdd', 'remoteRemove']);
+const REMOTE_BLOCKED = new Set(['pickFiles', 'pickFolder', 'openPath', 'openFile', 'addSkillFolder', 'remoteSet', 'remoteAdd', 'remoteRemove']);
 
 /** Before an update: hand the port and token to the next server, stop the agents cleanly and save everything. */
 async function prepareForUpdate() {
@@ -118,6 +118,25 @@ async function handle(req, res, dev) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: e.message }));
     }
+  }
+
+  // files agents link to in chats, shown inside Dual (token required). Never rendered as a page:
+  // sandboxed, no sniffing, and HTML/SVG/scripts come back as plain text.
+  if (url.pathname === '/files') {
+    if (!dev && url.searchParams.get('t') !== TOKEN) { res.writeHead(401); return res.end(); }
+    let f;
+    try { f = coord.resolveFile(url.searchParams.get('s'), url.searchParams.get('p'), !!dev); }
+    catch (e) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(e.message); }
+    const ext = path.extname(f).toLowerCase();
+    const IMG = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' };
+    const type = IMG[ext] || (url.searchParams.get('as') === 'text' ? 'text/plain; charset=utf-8' : 'application/octet-stream');
+    const size = fs.statSync(f).size;
+    res.writeHead(200, {
+      'Content-Type': type, 'Content-Length': size, 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self'", 'Cache-Control': 'private, no-store',
+      'Content-Disposition': (IMG[ext] || type.startsWith('text/') ? 'inline' : 'attachment') + '; filename="' + path.basename(f).replace(/[^\w. -]/g, '_') + '"',
+    });
+    return fs.createReadStream(f).pipe(res);
   }
 
   // pasted images, for thumbnails (token required; only files inside DATA/attachments)
