@@ -14,7 +14,17 @@ import android.os.IBinder;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.lang.reflect.Method;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -51,6 +61,25 @@ public class LiveService extends Service {
                 recent.put(s.getString("id"), new String[] { s.optString("title", "Chat"), s.optString("preview", "") });
             }
         } catch (Exception e) { return; }
+        apply(ctx, now);
+    }
+
+    /** Dual's own session list (from its API or event stream): [{id,title,running,preview}]. */
+    static void fromSessions(Context ctx, JSONArray list) {
+        Map<String, String> now = new LinkedHashMap<>();
+        recent.clear();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject s = list.optJSONObject(i);
+            if (s == null) continue;
+            String id = s.optString("id"), title = s.optString("title", "");
+            if (title.isEmpty()) title = "New session";
+            if (s.optBoolean("running")) now.put(id, title);
+            if (i < 30) recent.put(id, new String[] { title, s.optString("preview", "") });
+        }
+        apply(ctx, now);
+    }
+
+    private static void apply(Context ctx, Map<String, String> now) {
 
         channels(ctx);
         // finished since last time
@@ -74,8 +103,83 @@ public class LiveService extends Service {
             }
         } else {
             nm(ctx).cancel(ID_WORK);
-            if (serviceUp) ctx.stopService(new Intent(ctx, LiveService.class));
+            ctx.stopService(new Intent(ctx, LiveService.class)); // safe if it isn't running
+            serviceUp = false;
         }
+    }
+
+    // ---------- listening to Dual directly
+    // The page inside the app is paused by Android while the app is in the background, so it can't be
+    // trusted to say "done". While the chip shows, this service follows Dual's own event stream.
+
+    private volatile boolean watching = false;
+    private Thread watcher;
+    private HttpURLConnection stream;
+
+    private void startWatching() {
+        if (watching) return;
+        String link = getSharedPreferences("dual", MODE_PRIVATE).getString("url", null);
+        if (link == null) return;
+        Uri u = Uri.parse(link);
+        final String origin = u.getScheme() + "://" + u.getAuthority();
+        String frag = u.getFragment() == null ? "" : u.getFragment();
+        final String key = frag.startsWith("t=") ? frag.substring(2) : "";
+        if (!key.matches("[0-9a-f]{48}")) return;
+        watching = true;
+        final Handler main = new Handler(Looper.getMainLooper());
+        watcher = new Thread(() -> {
+            int wait = 1000;
+            while (watching) {
+                try {
+                    // the current state first (a change may have happened while we weren't listening)
+                    JSONArray list = new JSONObject(post(origin + "/api/init", key)).getJSONArray("sessions");
+                    main.post(() -> fromSessions(this, list));
+                    HttpURLConnection c = (HttpURLConnection) new URL(origin + "/api/events?t=" + key).openConnection();
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(60000); // Dual pings every 20 s
+                    stream = c;
+                    BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+                    wait = 1000;
+                    String line;
+                    while (watching && (line = in.readLine()) != null) {
+                        if (!line.startsWith("data:") || !line.contains("\"type\":\"sessions\"")) continue;
+                        JSONObject ev = new JSONObject(line.substring(5).trim());
+                        JSONArray ss = ev.optJSONArray("sessions");
+                        if (ss != null) main.post(() -> fromSessions(this, ss));
+                    }
+                } catch (Exception e) {
+                    // PC asleep, Wi-Fi dropped...: try again
+                } finally {
+                    try { if (stream != null) stream.disconnect(); } catch (Exception ignored) {}
+                }
+                if (!watching) break;
+                try { Thread.sleep(wait); } catch (InterruptedException ie) { break; }
+                wait = Math.min(wait * 2, 15000);
+            }
+        }, "dual-watch");
+        watcher.setDaemon(true);
+        watcher.start();
+    }
+
+    private void stopWatching() {
+        watching = false;
+        try { if (stream != null) stream.disconnect(); } catch (Exception ignored) {}
+        if (watcher != null) watcher.interrupt();
+    }
+
+    private static String post(String url, String key) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            c.setConnectTimeout(10000); c.setReadTimeout(15000);
+            c.setRequestMethod("POST"); c.setDoOutput(true);
+            c.setRequestProperty("X-Dual-Token", key);
+            c.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream o = c.getOutputStream()) { o.write("[]".getBytes(StandardCharsets.UTF_8)); }
+            if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) { String l; while ((l = in.readLine()) != null) sb.append(l); }
+            return sb.toString();
+        } finally { c.disconnect(); }
     }
 
     @Override
@@ -89,13 +193,15 @@ public class LiveService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (running.isEmpty()) { stopSelf(); }
+        if (running.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
+        startWatching();
         return START_NOT_STICKY;
     }
 
     @Override
     public void onDestroy() {
         serviceUp = false;
+        stopWatching();
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }
