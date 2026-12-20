@@ -122,3 +122,15 @@ Each agent keeps its own CLI session; on its turn it receives only what it hasn'
 4. Open Dual Remote on the phone and tap **Scan QR code**.
 
 You get your chats, your friend's chats (when you are linked), and you can send prompts, stop and steer the agents. Each phone has its own key; remove a phone in Settings → Remote to cut it off. The first time, Windows may ask to allow Node.js through the firewall: allow it, or phones can't connect over Wi-Fi.
+
+## Remote control from an iPhone
+
+**Quickest (no install):** scan the QR code from Settings → Remote with the iPhone camera, open it in Safari, then Share → **Add to Home Screen**. Dual opens full screen like an app.
+
+**The Dual Remote app (IPA):** Apple only installs apps signed with an Apple ID, so the IPA is unsigned and you sign it while installing:
+1. Download [DualRemote.ipa](https://github.com/Dookie234/dual/releases/latest/download/DualRemote.ipa).
+2. Install it with [Sideloadly](https://sideloadly.io) (Windows/Mac, iPhone on a cable) or AltStore, signing in with your Apple ID.
+3. On the iPhone: Settings → General → VPN & Device Management → trust your Apple ID. On iOS 16+, also turn on Settings → Privacy & Security → Developer Mode.
+4. Open Dual Remote, tap Scan QR code, and allow Local Network access when asked.
+
+With a free Apple ID the app must be re-signed every 7 days (Sideloadly/AltStore can refresh it).
