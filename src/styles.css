@@ -828,4 +828,5 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 .unpaired-card h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .unpaired-card p { margin: 0; color: var(--text-2); line-height: 1.55; font-size: 14.5px; }
 /* phones: no keyboard shortcut hints */
-@media (pointer: coarse) { .side-btn kbd { display: none; } }
+@media (pointer: coarse) { .side-btn kbd, .composer-hint { display: none; } }
+@media (prefers-color-scheme: light) { .unpaired { background: #fafafa; color: #111; } }

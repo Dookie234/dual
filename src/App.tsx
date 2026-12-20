@@ -82,9 +82,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', k);
   }, [setUi]);
 
-  if (!ready || !settings) return <div className="app" />;
-  const panel = { duration: 0.32, ease: EASE_EMPH };
-
   if (unpaired) return (
     <div className="unpaired">
       <div className="unpaired-card">
@@ -94,6 +91,10 @@ export default function App() {
       </div>
     </div>
   );
+
+  if (!ready || !settings) return <div className="app" />;
+  const panel = { duration: 0.32, ease: EASE_EMPH };
+
 
   return (
     <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
