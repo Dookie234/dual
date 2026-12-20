@@ -24,7 +24,9 @@ export function installWebApi() {
   const token = hash.get('t') || keep.getItem('dual-token') || sessionStorage.getItem('dual-token') || '';
   sessionStorage.setItem('dual-token', token);
   if (isRemoteClient() && token) localStorage.setItem('dual-token', token);
-  if (location.hash) history.replaceState(null, '', location.pathname); // keep the token out of the address bar
+  // keep the token out of the PC window's address bar. On a phone it stays: "Add to Home Screen" saves this
+  // address, and a home-screen app on iPhone doesn't share Safari's storage.
+  if (location.hash && !isRemoteClient()) history.replaceState(null, '', location.pathname);
 
   const call = (name: string) => async (...args: unknown[]) => {
     const r = await fetch(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dual-Token': token }, body: JSON.stringify(args) });
