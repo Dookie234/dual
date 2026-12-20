@@ -14,7 +14,7 @@ async function connections() {
 }
 
 /** host: { pickFiles(), pickFolder(), openPath(p), theme(mode) -> dark, platform, version, emit } */
-function createApi(coord, host, updater, link) {
+function createApi(coord, host, updater, link, remote) {
   return {
     init: () => ({ sessions: coord.list(), settings: coord.settings, platform: process.platform, version: host.version }),
     session: (id) => coord.full(id),
@@ -41,6 +41,10 @@ function createApi(coord, host, updater, link) {
     updateLater: () => updater.later(),
     updateDismiss: () => updater.dismiss(),
     updateRetry: () => updater.retry(),
+    remoteInfo: () => remote.info(),
+    remoteSet: (patch) => remote.set(patch || {}),
+    remoteAdd: (name) => remote.add(name),
+    remoteRemove: (id) => remote.remove(id),
     linkInfo: () => link.info(),
     linkInvite: () => link.invite(),
     linkJoin: (code) => link.join(code),

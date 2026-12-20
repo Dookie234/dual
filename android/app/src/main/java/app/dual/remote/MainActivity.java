@@ -1,0 +1,240 @@
+package app.dual.remote;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
+/**
+ * Dual Remote: a remote control for Dual on your PC.
+ * Scan the QR code from Dual (Settings > Remote), then Dual's own interface opens here, over Tailscale.
+ */
+public class MainActivity extends Activity {
+    private static final String PREFS = "dual";
+    private static final int BG = Color.parseColor("#111111");
+    private static final int TEXT = Color.parseColor("#EDEDED");
+    private static final int TEXT2 = Color.parseColor("#9A9A9A");
+
+    private WebView web;
+    private FrameLayout root;
+    private boolean pageFailed;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(BG);
+        setContentView(root);
+        String url = savedUrl();
+        if (url == null) showSetup(null); else openDual(url);
+    }
+
+    private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
+    private String savedUrl() { return prefs().getString("url", null); }
+
+    /** Only links made by Dual: http://<address>:<port>/#t=<48 hex characters>. */
+    static boolean validLink(String s) {
+        if (s == null) return false;
+        return s.trim().matches("^http://[0-9A-Za-z.\\-\\[\\]:]+:\\d{2,5}/#t=[0-9a-f]{48}$");
+    }
+
+    // ---------- setup screen
+
+    private void showSetup(String error) {
+        if (web != null) { root.removeView(web); web.destroy(); web = null; }
+        root.removeAllViews();
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(28), dp(28), dp(28), dp(28));
+        col.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = text("Dual Remote", 28, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        col.addView(title);
+        TextView body = text("Control Dual on your PC from here.\n\n"
+                + "1. Turn on Tailscale on this phone (same account as the PC).\n"
+                + "2. On the PC, open Dual → Settings → Remote → Show QR code.\n"
+                + "3. Scan it.", 15, TEXT2);
+        body.setLineSpacing(0, 1.25f);
+        col.addView(body, margins(0, dp(12), 0, dp(24)));
+
+        if (error != null) {
+            TextView err = text(error, 14, Color.parseColor("#FF8A80"));
+            col.addView(err, margins(0, 0, 0, dp(16)));
+        }
+
+        Button scan = button("Scan QR code", true);
+        scan.setOnClickListener(v -> scan());
+        col.addView(scan, margins(0, 0, 0, dp(28)));
+
+        TextView or = text("Or paste the link from Dual:", 13, TEXT2);
+        col.addView(or, margins(0, 0, 0, dp(8)));
+        EditText input = new EditText(this);
+        input.setHint("http://100.x.x.x:47822/#t=…");
+        input.setHintTextColor(Color.parseColor("#666666"));
+        input.setTextColor(TEXT);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setBackground(rounded(Color.parseColor("#1C1C1C"), Color.parseColor("#2E2E2E")));
+        input.setPadding(dp(14), dp(12), dp(14), dp(12));
+        col.addView(input, margins(0, 0, 0, dp(10)));
+        Button go = button("Connect", false);
+        go.setOnClickListener(v -> useLink(input.getText().toString()));
+        col.addView(go);
+
+        root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void scan() {
+        GmsBarcodeScannerOptions opts = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build();
+        GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(this, opts);
+        scanner.startScan()
+                .addOnSuccessListener(code -> useLink(code.getRawValue()))
+                .addOnFailureListener(e -> showSetup("Couldn't open the scanner (" + e.getMessage() + "). Paste the link instead: in Dual, the QR code's link can be copied."));
+    }
+
+    private void useLink(String s) {
+        if (!validLink(s)) {
+            showSetup("That isn't a Dual pairing code. Use the QR code from Dual → Settings → Remote.");
+            return;
+        }
+        prefs().edit().putString("url", s.trim()).apply();
+        openDual(s.trim());
+    }
+
+    // ---------- Dual itself
+
+    private void openDual(String url) {
+        root.removeAllViews();
+        web = new WebView(this);
+        web.setBackgroundColor(BG);
+        WebSettings ws = web.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        ws.setMediaPlaybackRequiresUserGesture(true);
+        ws.setSupportMultipleWindows(false);
+        web.addJavascriptInterface(new Bridge(), "DualAndroid");
+        final String origin = Uri.parse(url).getScheme() + "://" + Uri.parse(url).getAuthority();
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+                String u = req.getUrl().toString();
+                if (u.startsWith(origin + "/")) return false;
+                // links in chats open in the phone's browser, never inside the remote
+                try { startActivity(new Intent(Intent.ACTION_VIEW, req.getUrl())); } catch (Exception ignored) {}
+                return true;
+            }
+            @Override
+            public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) { pageFailed = false; }
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                if (req.isForMainFrame() && !pageFailed) { pageFailed = true; showOffline(url); }
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient());
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        web.loadUrl(url);
+    }
+
+    private void showOffline(String url) {
+        if (web != null) { root.removeView(web); web.destroy(); web = null; }
+        root.removeAllViews();
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(28), dp(28), dp(28), dp(28));
+        col.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text("Can't reach Dual", 24, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        col.addView(title);
+        col.addView(text("Check that:\n• Dual is open on your PC\n• Settings → Remote → \"Allow remote control\" is on\n• Tailscale is on, on both the PC and this phone", 15, TEXT2), margins(0, dp(12), 0, dp(24)));
+        Button retry = button("Try again", true);
+        retry.setOnClickListener(v -> openDual(url));
+        col.addView(retry, margins(0, 0, 0, dp(10)));
+        Button rescan = button("Scan a new QR code", false);
+        rescan.setOnClickListener(v -> forget());
+        col.addView(rescan);
+        root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void forget() {
+        prefs().edit().remove("url").apply();
+        if (web != null) { web.clearCache(false); }
+        showSetup(null);
+    }
+
+    /** Called from Dual's page ("Scan QR code" when this phone isn't paired, or in Settings → Remote). */
+    private class Bridge {
+        @JavascriptInterface
+        public void rescan() { runOnUiThread(() -> { forget(); scan(); }); }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) { web.goBack(); return; }
+        // let Dual close its menus and dialogs first
+        if (web != null) {
+            web.evaluateJavascript("(function(){var e=new KeyboardEvent('keydown',{key:'Escape',bubbles:true});document.dispatchEvent(e);return document.querySelector('[aria-modal=true], .modal, .sidebar.open') ? 1 : 0})()", r -> { if (!"1".equals(r)) moveTaskToBack(true); });
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    // ---------- small view helpers
+
+    private int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
+    private TextView text(String s, int sp, int color) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextSize(sp); t.setTextColor(color);
+        return t;
+    }
+    private LinearLayout.LayoutParams margins(int l, int t, int r, int b) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.setMargins(l, t, r, b);
+        return p;
+    }
+    private GradientDrawable rounded(int fill, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill); d.setCornerRadius(dp(14));
+        if (stroke != 0) d.setStroke(dp(1), stroke);
+        return d;
+    }
+    private Button button(String label, boolean primary) {
+        Button b = new Button(this);
+        b.setText(label); b.setAllCaps(false); b.setTextSize(16);
+        b.setTextColor(primary ? BG : TEXT);
+        b.setBackground(primary ? rounded(Color.WHITE, 0) : rounded(Color.parseColor("#1C1C1C"), Color.parseColor("#2E2E2E")));
+        b.setPadding(dp(16), dp(14), dp(16), dp(14));
+        b.setStateListAnimator(null);
+        return b;
+    }
+}

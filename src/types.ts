@@ -78,6 +78,9 @@ export interface SessionMeta {
   agentState: Record<AgentId, { state: AgentStateName; task: string }>;
 }
 
+export interface RemoteDevice { id: string; name: string; createdAt: number; lastSeen: number; online: boolean }
+export interface RemoteInfo { enabled: boolean; tailscale: boolean; ip: string | null; port: number | null; error: string; listening: boolean; devices: RemoteDevice[] }
+
 export type LinkStatus = 'off' | 'waiting' | 'connected' | 'connecting' | 'offline' | 'ended';
 export interface FriendChat { id: string; title: string; updatedAt: number; createdAt: number; running: boolean; preview: string; pinned: boolean }
 export interface LinkInfo {
@@ -141,6 +144,7 @@ export type DualEvent =
   | { type: 'connection'; ok: boolean; reconnected?: boolean }
   | { type: 'update'; status: UpdateStatus }
   | { type: 'link'; link: LinkInfo }
+  | { type: 'remote'; remote: RemoteInfo }
   | { type: 'friend-messages'; chatId: string; full: boolean; messages: Message[] };
 
 export type UpdateStage = 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'completed' | 'failed' | 'cancelled';
@@ -193,6 +197,10 @@ export interface DualApi {
   updateLater(): Promise<UpdateStatus>;
   updateDismiss(): Promise<UpdateStatus>;
   updateRetry(): Promise<UpdateStatus>;
+  remoteInfo(): Promise<RemoteInfo>;
+  remoteSet(patch: { enabled?: boolean }): Promise<RemoteInfo>;
+  remoteAdd(name: string): Promise<{ url: string; id: string; info: RemoteInfo }>;
+  remoteRemove(id: string): Promise<RemoteInfo>;
   linkInfo(): Promise<LinkInfo>;
   linkInvite(): Promise<LinkInfo>;
   linkJoin(code: string): Promise<LinkInfo>;

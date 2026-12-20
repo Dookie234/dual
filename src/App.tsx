@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { PanelLeft, PanelRight, Radio, Settings as SettingsIcon , Loader2 } from 'lucide-react';
 import { ShareDialog } from './components/ShareDialog';
+import { isRemoteClient, androidApp } from './webapi';
 import { useStore } from './store';
 import { Sidebar } from './components/Sidebar';
 import { Conversation } from './components/Conversation';
@@ -40,10 +41,13 @@ export default function App() {
     return () => clearInterval(t);
   }, [installing]);
 
+  const [unpaired, setUnpaired] = useState(false);
   useEffect(() => {
+    const onUnpaired = () => setUnpaired(true);
+    window.addEventListener('dual-unpaired', onUnpaired);
     const off = window.dual.onEvent((ev) => useStore.getState().apply(ev));
-    useStore.getState().init();
-    return off;
+    useStore.getState().init().catch(() => {});
+    return () => { off(); window.removeEventListener('dual-unpaired', onUnpaired); };
   }, []);
 
   // theme / density / motion on <html>, with an animated (not flashing) theme switch
@@ -80,6 +84,16 @@ export default function App() {
 
   if (!ready || !settings) return <div className="app" />;
   const panel = { duration: 0.32, ease: EASE_EMPH };
+
+  if (unpaired) return (
+    <div className="unpaired">
+      <div className="unpaired-card">
+        <h1>This phone isn't paired</h1>
+        <p>On your PC, open Dual and go to <b>Settings → Remote</b>, then tap <b>Show QR code</b> and scan it{androidApp() ? '' : ' with your camera'}. If you removed this phone there, pair it again the same way.</p>
+        {androidApp() && <button className="btn primary press" onClick={() => androidApp()!.rescan()}>Scan QR code</button>}
+      </div>
+    </div>
+  );
 
   return (
     <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
@@ -143,8 +157,10 @@ export default function App() {
             <div className="offline-card">
               <Loader2 className="offline-spin" />
               <h2 id="offline-t">Can't reach Dual</h2>
-              <p>Trying to reconnect… If Dual was closed (for example while the PC slept), close this window and open <b>Dual</b> again from the Start menu. Your chats are saved.</p>
-              <button className="btn primary press" onClick={() => window.close()}>Close this window</button>
+              {isRemoteClient()
+                ? <p>Trying to reconnect… Make sure Dual is open on your PC, and Tailscale is on on both the PC and this phone.</p>
+                : <p>Trying to reconnect… If Dual was closed (for example while the PC slept), close this window and open <b>Dual</b> again from the Start menu. Your chats are saved.</p>}
+              {!isRemoteClient() && <button className="btn primary press" onClick={() => window.close()}>Close this window</button>}
             </div>
           </div>
         )}

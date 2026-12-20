@@ -13,6 +13,7 @@ const { Coordinator } = require('./coordinator.cjs');
 const { Updater } = require('./updater.cjs');
 const { createApi } = require('./api.cjs');
 const { Link } = require('./link.cjs');
+const { Remote } = require('./remote.cjs');
 const { shutdownAll } = require('./providers.cjs');
 
 const ROOT = path.join(__dirname, '..', 'dist');
@@ -63,6 +64,9 @@ let coord = null;
 let api = null;
 let updater = null;
 let link = null;
+let remote = null;
+// What a paired phone may not do: these open windows or dialogs on the PC, or manage phone pairing.
+const REMOTE_BLOCKED = new Set(['pickFiles', 'pickFolder', 'openPath', 'addSkillFolder', 'remoteSet', 'remoteAdd', 'remoteRemove']);
 
 /** Before an update: hand the port and token to the next server, stop the agents cleanly and save everything. */
 async function prepareForUpdate() {
@@ -82,26 +86,29 @@ function readBody(req) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+/** dev: a paired phone (remote control over Tailscale), or undefined for this PC's own window. */
+async function handle(req, res, dev) {
   const url = new URL(req.url, 'http://localhost');
-  // DNS-rebinding guard: only accept our own loopback host.
-  if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) { res.writeHead(403); return res.end(); }
+  // DNS-rebinding guard: the PC's window only uses our own loopback host. (Phones are checked by key.)
+  if (!dev && !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) { res.writeHead(403); return res.end(); }
 
   if (url.pathname.startsWith('/api/')) {
     if (!api) { res.writeHead(503); return res.end(); }
     const tok = req.headers['x-dual-token'] || url.searchParams.get('t');
-    if (tok !== TOKEN) { res.writeHead(401); return res.end(); }
-    if (url.pathname === '/api/bye') { lastBye = Date.now(); res.writeHead(204); return res.end(); } // window is really closing
+    if (!dev && tok !== TOKEN) { res.writeHead(401); return res.end(); }
+    if (url.pathname === '/api/bye') { if (!dev) lastBye = Date.now(); res.writeHead(204); return res.end(); } // window is really closing
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(': ok\n\n');
       clients.add(res);
+      if (dev) remote.track(res, dev);
       const ping = setInterval(() => res.write(': ping\n\n'), 20000);
       req.on('close', () => { clearInterval(ping); clients.delete(res); });
       return;
     }
     const name = url.pathname.slice(5);
     if (req.method !== 'POST' || !Object.prototype.hasOwnProperty.call(api, name)) { res.writeHead(404); return res.end(); }
+    if (dev && REMOTE_BLOCKED.has(name)) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'That only works on the PC.' })); }
     try {
       const args = await readBody(req);
       const result = await api[name](...(Array.isArray(args) ? args : []));
@@ -115,7 +122,7 @@ const server = http.createServer(async (req, res) => {
 
   // pasted images, for thumbnails (token required; only files inside DATA/attachments)
   if (url.pathname.startsWith('/attachments/')) {
-    if (url.searchParams.get('t') !== TOKEN) { res.writeHead(401); return res.end(); }
+    if (!dev && url.searchParams.get('t') !== TOKEN) { res.writeHead(401); return res.end(); }
     const dir = path.join(DATA, 'attachments');
     const f = path.join(dir, path.basename(decodeURIComponent(url.pathname.slice(13))));
     if (!/\.(png|jpe?g|gif|webp)$/i.test(f) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
@@ -129,7 +136,8 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/' || !fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(ROOT, 'index.html');
   res.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream', 'Cache-Control': p.endsWith('index.html') ? 'no-cache' : 'max-age=31536000, immutable' });
   fs.createReadStream(p).pipe(res);
-});
+}
+const server = http.createServer((req, res) => { handle(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch {} }); });
 
 // ------------------------------------------------------------ app window
 function findBrowser() {
@@ -151,6 +159,7 @@ function shutdown() {
   try { coord && coord.saveAll(); } catch {}
   try { updater && updater.stop(); } catch {}
   try { link && link.stopAll(); } catch {}
+  try { remote && remote.stop(); } catch {}
   try { shutdownAll(); } catch {}
   try { const i = JSON.parse(fs.readFileSync(INSTANCE, 'utf8')); if (i.pid === process.pid) fs.unlinkSync(INSTANCE); } catch {}
   setTimeout(() => process.exit(0), 300);
@@ -229,7 +238,9 @@ function watchLifetime() {
   link = new Link(coord, DATA);
   coord.link = link;
   link.start();
-  api = createApi(coord, host, updater, link);
+  remote = new Remote(DATA, (req, res, dev) => { handle(req, res, dev).catch(() => { try { res.writeHead(500); res.end(); } catch {} }); }, emit);
+  remote.start();
+  api = createApi(coord, host, updater, link, remote);
   const started = () => {
     const port = server.address().port;
     const appUrl = `http://127.0.0.1:${port}/#t=${TOKEN}`;

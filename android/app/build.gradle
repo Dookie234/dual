@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' }
+
+def ver = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def parts = ver.tokenize('.').collect { it as int }
+
+android {
+    namespace 'app.dual.remote'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.dual.remote'
+        minSdk 24
+        targetSdk 35
+        versionName ver
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+    }
+    signingConfigs {
+        release {
+            // CI writes the keystore from a repository secret; the same key signs every version,
+            // so a new APK installs over the old one.
+            def ks = System.getenv('DUAL_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storeType 'pkcs12'
+                storePassword System.getenv('DUAL_KEYSTORE_PASSWORD')
+                keyAlias 'dual'
+                keyPassword System.getenv('DUAL_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('DUAL_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+}

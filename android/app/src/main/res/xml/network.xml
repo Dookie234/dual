@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dual is reached by its Tailscale address over plain http. Tailscale already encrypts the
+     traffic end to end (WireGuard), and the server only listens on the tailnet. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

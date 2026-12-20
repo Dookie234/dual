@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cable, Cpu, Palette, Users, X, RefreshCw, FolderOpen, Sparkles, Plus, Trash2, Download } from 'lucide-react';
+import { Cable, Cpu, Palette, Users, X, RefreshCw, FolderOpen, Sparkles, Plus, Trash2, Download, Smartphone } from 'lucide-react';
+import { RemoteTab } from './RemoteTab';
 import { useStore } from '../store';
 import type { AgentId, ConnectionInfo, Settings, Skill } from '../types';
 import { AgentMark, EASE, EASE_EMPH, Segmented, Switch } from './ui';
@@ -12,6 +13,7 @@ const TABS = [
   { id: 'collaboration', label: 'Collaboration', icon: Users },
   { id: 'connections', label: 'Connections', icon: Cable },
   { id: 'updates', label: 'Updates', icon: Download },
+  { id: 'remote', label: 'Remote', icon: Smartphone },
 ];
 
 function Field({ label, hint, children, col }: { label: string; hint?: string; children: ReactNode; col?: boolean }) {
@@ -210,6 +212,7 @@ export function SettingsModal() {
       );
       case 'skills': return <SkillsTab />;
       case 'updates': return <UpdatesTab />;
+      case 'remote': return <RemoteTab />;
       case 'collaboration': return (
         <>
           <h3>Collaboration</h3>

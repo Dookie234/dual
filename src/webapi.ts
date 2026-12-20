@@ -8,18 +8,26 @@ export function imageUrl(file: string): string | null {
   const t = sessionStorage.getItem('dual-token');
   return t ? `/attachments/${encodeURIComponent(file.split(/[\\/]/).pop()!)}?t=${encodeURIComponent(t)}` : null;
 }
+/** True when this page runs on a phone (remote control), not in the PC's own window. */
+export const isRemoteClient = () => !/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+/** The Dual Remote Android app adds this to the page. */
+export const androidApp = () => (window as unknown as { DualAndroid?: { rescan(): void } }).DualAndroid;
 export const IMAGE_RE = /\.(png|jpe?g|gif|webp)$/i;
 
 export function installWebApi() {
   if (window.dual) return; // Electron preload already provided it
   const hash = new URLSearchParams(location.hash.slice(1));
-  const token = hash.get('t') || sessionStorage.getItem('dual-token') || '';
+  // a phone keeps its key, so the page reopens without the QR code (the PC's window gets a new one each start)
+  const keep = isRemoteClient() ? localStorage : sessionStorage;
+  const token = hash.get('t') || keep.getItem('dual-token') || sessionStorage.getItem('dual-token') || '';
   sessionStorage.setItem('dual-token', token);
+  if (isRemoteClient() && token) localStorage.setItem('dual-token', token);
   if (location.hash) history.replaceState(null, '', location.pathname); // keep the token out of the address bar
 
   const call = (name: string) => async (...args: unknown[]) => {
     const r = await fetch(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dual-Token': token }, body: JSON.stringify(args) });
     const data = await r.json().catch(() => null);
+    if (r.status === 401 && isRemoteClient()) { localStorage.removeItem('dual-token'); window.dispatchEvent(new Event('dual-unpaired')); }
     if (!r.ok) throw new Error(data?.error || `Request failed (${r.status})`);
     return data;
   };
@@ -51,7 +59,7 @@ export function installWebApi() {
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   mq.addEventListener('change', () => listeners.forEach((l) => l({ type: 'system-theme', dark: mq.matches })));
 
-  const names = ['init', 'session', 'create', 'update', 'remove', 'send', 'stop', 'next', 'btw', 'regenerate', 'settings', 'limits', 'saveImage', 'codexModels', 'updateStatus', 'updateCheck', 'updateDownload', 'updateInstall', 'updateCancel', 'updateLater', 'updateDismiss', 'updateRetry', 'linkInfo', 'linkInvite', 'linkJoin', 'linkSet', 'linkStop', 'friendChat', 'friendSay', 'skills', 'toggleSkill', 'addSkillFolder', 'createSkill', 'removeSkill', 'refreshLimits', 'connections', 'pickFiles', 'pickFolder', 'openPath'] as const;
+  const names = ['init', 'session', 'create', 'update', 'remove', 'send', 'stop', 'next', 'btw', 'regenerate', 'settings', 'limits', 'saveImage', 'codexModels', 'updateStatus', 'updateCheck', 'updateDownload', 'updateInstall', 'updateCancel', 'updateLater', 'updateDismiss', 'updateRetry', 'remoteInfo', 'remoteSet', 'remoteAdd', 'remoteRemove', 'linkInfo', 'linkInvite', 'linkJoin', 'linkSet', 'linkStop', 'friendChat', 'friendSay', 'skills', 'toggleSkill', 'addSkillFolder', 'createSkill', 'removeSkill', 'refreshLimits', 'connections', 'pickFiles', 'pickFolder', 'openPath'] as const;
   const api = Object.fromEntries(names.map((n) => [n, call(n)])) as unknown as DualApi;
   api.theme = async (mode) => (mode === 'dark' ? true : mode === 'light' ? false : mq.matches);
   api.onEvent = (cb) => { listeners.add(cb); return () => listeners.delete(cb); };
