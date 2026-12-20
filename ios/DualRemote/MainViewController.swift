@@ -17,7 +17,9 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.bg
-        if let url = UserDefaults.standard.string(forKey: "url") { openDual(url) } else { showSetup(nil) }
+        if let url = UserDefaults.standard.string(forKey: "url") {
+            if UserDefaults.standard.bool(forKey: "native") { showNative(url) } else { openDual(url) }
+        } else { showSetup(nil) }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         NotificationCenter.default.addObserver(self, selector: #selector(wentBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.willEnterForegroundNotification, object: nil)
@@ -29,7 +31,31 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         return t.range(of: "^http://[0-9A-Za-z.\\-\\[\\]:]+:[0-9]{2,5}/#t=[0-9a-f]{48}$", options: .regularExpression) != nil
     }
 
+    // MARK: experimental native view
+
+    private var native: NativeRoot?
+
+    private func showNative(_ url: String) {
+        clear()
+        guard let n = NativeRoot(link: url, onClassic: { [weak self] in
+            UserDefaults.standard.set(false, forKey: "native")
+            self?.openDual(url)
+        }, onStatus: { [weak self] sessions in
+            // same running/done tracking the web view reports
+            let running = sessions.filter { ($0["running"] as? Bool) == true }.map { ["id": $0["id"] ?? "", "title": $0["title"] ?? "Chat"] }
+            let recent = sessions.prefix(30).map { ["id": $0["id"] ?? "", "title": $0["title"] ?? "Chat", "preview": $0["preview"] ?? ""] }
+            if let d = try? JSONSerialization.data(withJSONObject: ["running": running, "recent": Array(recent)]), let j = String(data: d, encoding: .utf8) { self?.status(j) }
+        }) else { openDual(url); return }
+        addChild(n)
+        n.view.frame = view.bounds
+        n.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(n.view)
+        n.didMove(toParent: self)
+        native = n
+    }
+
     private func clear() {
+        if let n = native { n.shutdown(); n.willMove(toParent: nil); n.view.removeFromSuperview(); n.removeFromParent(); native = nil }
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "dual")
         web?.removeFromSuperview()
         web = nil
@@ -109,7 +135,8 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         let js = """
         window.DualAndroid = {
           rescan: function () { window.webkit.messageHandlers.dual.postMessage({ t: 'rescan' }); },
-          status: function (j) { window.webkit.messageHandlers.dual.postMessage({ t: 'status', j: j }); }
+          status: function (j) { window.webkit.messageHandlers.dual.postMessage({ t: 'status', j: j }); },
+          setNative: function (on) { window.webkit.messageHandlers.dual.postMessage({ t: 'native', on: !!on }); }
         };
         """
         ucc.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -204,6 +231,10 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         guard let d = body as? [String: Any], let t = d["t"] as? String else { return }
         if t == "rescan" { forget(); scan(); return }
         if t == "status", let j = d["j"] as? String { status(j) }
+        if t == "native", (d["on"] as? Bool) == true, let url = UserDefaults.standard.string(forKey: "url") {
+            UserDefaults.standard.set(true, forKey: "native")
+            showNative(url)
+        }
     }
 
     /// What is running in Dual: {running:[{id,title}], recent:[{id,title,preview}]}. A chat that stops running → "Done".

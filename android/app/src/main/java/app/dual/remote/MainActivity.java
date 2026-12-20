@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         String url = savedUrl();
-        if (url == null) showSetup(null); else openDual(url);
+        if (url == null) showSetup(null); else if (prefs().getBoolean("native", false)) showNative(url); else openDual(url);
         pendingOpen = getIntent() == null ? null : getIntent().getStringExtra(LiveService.EXTRA_OPEN);
         // notifications: the status-bar chip while agents work, and "done" when they finish
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
     // ---------- setup screen
 
     private void showSetup(String error) {
+        dropNative();
         if (web != null) { root.removeView(web); web.destroy(); web = null; }
         root.removeAllViews();
         LinearLayout col = new LinearLayout(this);
@@ -157,7 +158,25 @@ public class MainActivity extends Activity {
 
     // ---------- Dual itself
 
+    // ---------- experimental native view
+
+    private NativeUi nat;
+
+    private void dropNative() { if (nat != null) { nat.destroy(); root.removeView(nat); nat = null; } }
+
+    private void showNative(String url) {
+        if (web != null) { root.removeView(web); web.destroy(); web = null; }
+        dropNative();
+        root.removeAllViews();
+        nat = new NativeUi(this, url, () -> {
+            prefs().edit().putBoolean("native", false).apply();
+            openDual(url);
+        });
+        root.addView(nat, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
     private void openDual(String url) {
+        dropNative();
         root.removeAllViews();
         web = new WebView(this);
         web.setBackgroundColor(BG);
@@ -220,6 +239,7 @@ public class MainActivity extends Activity {
     }
 
     private void showOffline(String url) {
+        dropNative();
         if (web != null) { root.removeView(web); web.destroy(); web = null; }
         root.removeAllViews();
         LinearLayout col = new LinearLayout(this);
@@ -249,6 +269,15 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public void rescan() { runOnUiThread(() -> { forget(); scan(); }); }
+        /** Settings → Experimental → Native app. */
+        @JavascriptInterface
+        public void setNative(boolean on) {
+            runOnUiThread(() -> {
+                prefs().edit().putBoolean("native", on).apply();
+                String url = savedUrl();
+                if (on && url != null) showNative(url);
+            });
+        }
         /** What is running in Dual now (JSON), for the status-bar chip and notifications. */
         @JavascriptInterface
         public void status(String json) {
@@ -303,6 +332,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (nat != null) { if (!nat.back()) moveTaskToBack(true); return; }
         if (web != null && web.canGoBack()) { web.goBack(); return; }
         // let Dual close its menus and dialogs first
         if (web != null) {

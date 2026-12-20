@@ -2,6 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Cable, Cpu, Palette, Users, X, RefreshCw, FolderOpen, Sparkles, Plus, Trash2, Download, Smartphone } from 'lucide-react';
 import { RemoteTab } from './RemoteTab';
+import { ExperimentalTab } from './ExperimentalTab';
+import { androidApp } from '../webapi';
+import { FlaskConical } from 'lucide-react';
 import { useStore } from '../store';
 import type { AgentId, ConnectionInfo, Settings, Skill } from '../types';
 import { AgentMark, EASE, EASE_EMPH, Segmented, Switch } from './ui';
@@ -213,6 +216,7 @@ export function SettingsModal() {
       case 'skills': return <SkillsTab />;
       case 'updates': return <UpdatesTab />;
       case 'remote': return <RemoteTab />;
+      case 'experimental': return <ExperimentalTab />;
       case 'collaboration': return (
         <>
           <h3>Collaboration</h3>
@@ -250,7 +254,7 @@ export function SettingsModal() {
             exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.14, ease: EASE } }}>
             <div className="modal-nav">
               <h2>Settings</h2>
-              {TABS.map((t) => (
+              {[...TABS, ...(androidApp()?.setNative ? [{ id: 'experimental', label: 'Experimental', icon: FlaskConical }] : [])].map((t) => (
                 <button key={t.id} className="side-btn press" style={tab === t.id ? { background: 'var(--surface-active)' } : undefined} onClick={() => setUi({ settingsTab: t.id })} aria-current={tab === t.id}>
                   <t.icon /><span>{t.label}</span>
                 </button>
