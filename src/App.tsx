@@ -137,9 +137,9 @@ export default function App() {
         <div className="body">
           {sideOverlay ? (
             <AnimatePresence>
-              {ui.sidebar && <motion.div key="s-scrim" className="scrim" onClick={() => setUi({ sidebar: false })} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
+              {ui.sidebar && <motion.div key="s-scrim" className="scrim" onClick={() => setUi({ sidebar: false })} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.22 } }} />}
               {ui.sidebar && (
-                <motion.div key="s-panel" style={{ position: 'absolute', inset: '0 auto 0 0', zIndex: 40 }} initial={{ x: -260 }} animate={{ x: 0 }} exit={{ x: -260, transition: { duration: 0.2 } }} transition={panel}>
+                <motion.div key="s-panel" style={{ position: 'absolute', inset: '0 auto 0 0', zIndex: 40, width: width < 560 ? 'min(86vw, 340px)' : 'var(--sidebar-w)' }} initial={{ x: '-105%' }} animate={{ x: 0 }} exit={{ x: '-105%', transition: { duration: 0.22, ease: [0.3, 0, 0.8, 0.15] } }} transition={panel}>
                   <Sidebar overlay />
                 </motion.div>
               )}
