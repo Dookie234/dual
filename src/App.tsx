@@ -61,6 +61,34 @@ export default function App() {
     return useStore.subscribe((st, prev) => { if (st.sessions !== prev.sessions) send(); });
   }, [ready]);
 
+  // Phones: keep the app inside the visible area when the keyboard opens (iPhone pans the page up
+  // instead of resizing it), and close the keyboard when you scroll the chat up while typing.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const root = document.documentElement;
+    const sync = () => {
+      if (!vv) return;
+      const moved = vv.height < window.innerHeight - 1 || vv.offsetTop > 0.5;
+      if (moved) { root.style.setProperty('--vv-h', vv.height + 'px'); root.style.setProperty('--vv-top', vv.offsetTop + 'px'); }
+      else { root.style.removeProperty('--vv-h'); root.style.removeProperty('--vv-top'); }
+    };
+    vv?.addEventListener('resize', sync); vv?.addEventListener('scroll', sync); sync();
+    let y0 = 0, armed = false;
+    const typing = () => { const el = document.activeElement as HTMLElement | null; return !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'checkbox')); };
+    const start = (e: TouchEvent) => { armed = typing() && !(e.target as Element).closest?.('.composer, .friend-composer-row, input, textarea'); y0 = e.touches[0]?.clientY ?? 0; };
+    const move = (e: TouchEvent) => {
+      if (!armed) return;
+      // finger moving down = scrolling up through the chat
+      if ((e.touches[0]?.clientY ?? 0) - y0 > 18) { armed = false; (document.activeElement as HTMLElement | null)?.blur(); }
+    };
+    document.addEventListener('touchstart', start, { passive: true });
+    document.addEventListener('touchmove', move, { passive: true });
+    return () => {
+      vv?.removeEventListener('resize', sync); vv?.removeEventListener('scroll', sync);
+      document.removeEventListener('touchstart', start); document.removeEventListener('touchmove', move);
+    };
+  }, []);
+
   const [unpaired, setUnpaired] = useState(false);
   useEffect(() => {
     const onUnpaired = () => setUnpaired(true);

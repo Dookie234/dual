@@ -108,7 +108,9 @@ input, textarea, select { font: inherit; color: inherit; }
 .press:active:not(:disabled) { transform: scale(0.97); }
 
 /* ============================================================ layout */
-.app { display: grid; grid-template-rows: var(--header-h) minmax(0, 1fr); position: fixed; inset: 0; overflow: hidden; }
+/* fills exactly the visible part of the screen; on iPhone the keyboard shrinks/pans the visible area,
+   so App sets --vv-top/--vv-h from visualViewport and the top bar never slides under the status bar */
+.app { display: grid; grid-template-rows: var(--header-h) minmax(0, 1fr); position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100%); overflow: hidden; }
 html, body { overflow: hidden; overscroll-behavior: none; }
 .titlebar {
   display: flex; align-items: center; gap: var(--s2);

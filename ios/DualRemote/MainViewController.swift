@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import UserNotifications
+import ObjectiveC
 
 /// Dual Remote for iPhone: scan the QR code from Dual (Settings > Remote), then Dual's own interface opens here.
 final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
@@ -123,6 +124,7 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         w.scrollView.backgroundColor = Theme.bg
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.scrollView.bounces = false
+        w.scrollView.isScrollEnabled = false // Dual scrolls inside the page; the page itself must never slide up
         w.allowsBackForwardNavigationGestures = false
         w.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(w)
@@ -134,6 +136,7 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
             w.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
         web = w
+        w.removeKeyboardBar()
         w.load(URLRequest(url: u))
     }
 
@@ -276,4 +279,29 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     weak var target: MainViewController?
     init(_ t: MainViewController) { target = t }
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.message(m.body) }
+}
+
+// MARK: no "∧ ∨ Done" bar above the keyboard
+
+/// iOS shows a form bar (previous / next / Done) above the keyboard for web pages. Dual has its own send
+/// button, so the bar only takes space. The bar comes from the web view's content view; give that view a
+/// subclass whose inputAccessoryView is nil.
+private final class NoKeyboardBar: NSObject {
+    @objc var inputAccessoryView: AnyObject? { nil }
+}
+
+extension WKWebView {
+    func removeKeyboardBar() {
+        guard let content = scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
+              let base: AnyClass = object_getClass(content) else { return }
+        let name = String(cString: class_getName(base)) + "_DualNoBar"
+        var cls: AnyClass? = NSClassFromString(name)
+        if cls == nil, let made = objc_allocateClassPair(base, name, 0),
+           let m = class_getInstanceMethod(NoKeyboardBar.self, #selector(getter: NoKeyboardBar.inputAccessoryView)) {
+            class_addMethod(made, #selector(getter: UIResponder.inputAccessoryView), method_getImplementation(m), method_getTypeEncoding(m))
+            objc_registerClassPair(made)
+            cls = made
+        }
+        if let cls = cls { object_setClass(content, cls) }
+    }
 }
