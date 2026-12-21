@@ -12,6 +12,16 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var previews: [String: (String, String)] = [:] // chat id -> (title, preview)
     private var bgTask: UIBackgroundTaskIdentifier = .invalid
 
+    #if DUAL_LIVE_HOST
+    // Never put a pairing URL in the container's preferences or app group.
+    private var pairingURL: String?
+    #else
+    private var pairingURL: String? {
+        get { UserDefaults.standard.string(forKey: "url") }
+        set { UserDefaults.standard.set(newValue, forKey: "url") }
+    }
+    #endif
+
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     override var childForStatusBarStyle: UIViewController? { native }
 
@@ -23,7 +33,7 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         func arg(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         if let o = arg("-open") { pendingChat = o }
         NativeRoot.shot = arg("-shot")
-        if let url = UserDefaults.standard.string(forKey: "url") {
+        if let url = pairingURL {
             if UserDefaults.standard.bool(forKey: "native") { showNative(url) } else { openDual(url) }
         } else { showSetup(nil) }
         if NativeRoot.shot == nil { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in } }
@@ -101,6 +111,23 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         var items: [UIView] = [title, body]
         if let error = error { items.append(label(error, size: 14, weight: .regular, color: Theme.err)) }
         items += [scan, or, input, go]
+        #if DUAL_LIVE_HOST
+        let open = button("Open SkyTok", primary: false)
+        open.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.view.endEditing(true)
+            SkyTok.handle(.open, from: self, mode: .native)
+        }, for: .touchUpInside)
+        let logs = button("Copy logs", primary: false)
+        logs.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            SkyTok.handle(.copyLogs, from: self, mode: .native)
+        }, for: .touchUpInside)
+        let guestActions = UIStackView(arrangedSubviews: [open, logs])
+        guestActions.spacing = 10
+        guestActions.distribution = .fillEqually
+        items.append(guestActions)
+        #endif
         let stack = UIStackView(arrangedSubviews: items)
         stack.axis = .vertical
         stack.spacing = 14
@@ -126,12 +153,12 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private func useLink(_ s: String) {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.validLink(t) else { showSetup("That isn't a Dual pairing code. Use the QR code from Dual → Settings → Remote."); return }
-        UserDefaults.standard.set(t, forKey: "url")
+        pairingURL = t
         if UserDefaults.standard.bool(forKey: "native") { showNative(t) } else { openDual(t) }
     }
 
     private func forget() {
-        UserDefaults.standard.removeObject(forKey: "url")
+        pairingURL = nil
         showSetup(nil)
     }
 
@@ -142,6 +169,9 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         guard let u = URL(string: url), let host = u.host, let port = u.port else { showSetup(nil); return }
         origin = "http://\(host):\(port)"
         let cfg = WKWebViewConfiguration()
+        #if DUAL_LIVE_HOST
+        cfg.websiteDataStore = .nonPersistent()
+        #endif
         let ucc = WKUserContentController()
         // the page talks to the app through the same small bridge as on Android
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -228,7 +258,7 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if let url = UserDefaults.standard.string(forKey: "url") { showOffline(url) }
+        if let url = pairingURL { showOffline(url) }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -254,7 +284,7 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         }
         if t == "rescan" { forget(); scan(); return }
         if t == "status", let j = d["j"] as? String { status(j) }
-        if t == "native", (d["on"] as? Bool) == true, let url = UserDefaults.standard.string(forKey: "url") {
+        if t == "native", (d["on"] as? Bool) == true, let url = pairingURL {
             UserDefaults.standard.set(true, forKey: "native")
             showNative(url)
         }

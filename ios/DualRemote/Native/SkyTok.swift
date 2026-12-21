@@ -17,6 +17,9 @@ enum SkyTok {
     enum Mode: String, Codable { case native = "Native", classic = "Classic" }
     // Resolve the linked screen on every attempt. Only the simulator tests override this.
     static var makeViewController: @MainActor () throws -> UIViewController? = SkyTokProvider.makeViewController
+    #if DUAL_LIVE_HOST
+    private static var launchPending = false
+    #endif
 
     // Keep only structured launch events. Never store URLs, chat state or raw errors here.
     private enum Event: String, Codable {
@@ -28,12 +31,14 @@ enum SkyTok {
         case busy = "Another screen is open"
         case shown = "Native screen presented"
         case closed = "Returned to Dual"
+        case guest = "LiveContainer"
     }
 
     private struct Entry: Codable {
         let time: Date
         let mode: Mode
         let event: Event
+        let detail: String?
     }
 
     private static let logKey = "skyTokLaunchHistory"
@@ -43,9 +48,9 @@ enum SkyTok {
         return entries
     }
 
-    private static func record(_ event: Event, _ mode: Mode) {
+    private static func record(_ event: Event, _ mode: Mode, detail: String? = nil) {
         var entries = history
-        entries.append(Entry(time: Date(), mode: mode, event: event))
+        entries.append(Entry(time: Date(), mode: mode, event: event, detail: detail))
         if let data = try? JSONEncoder().encode(Array(entries.suffix(12))) {
             UserDefaults.standard.set(data, forKey: logKey)
         }
@@ -55,7 +60,10 @@ enum SkyTok {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
-        let events = history.map { "\($0.time.ISO8601Format())  \($0.mode.rawValue)  \($0.event.rawValue)" }
+        let events = history.map { entry in
+            let detail = entry.detail.map { "  " + $0 } ?? ""
+            return "\(entry.time.ISO8601Format())  \(entry.mode.rawValue)  \(entry.event.rawValue)" + detail
+        }
         let header = "Dual \(version) (\(build)) · iOS \(UIDevice.current.systemVersion) · SkyTok"
         let report = ([header] + (events.isEmpty ? ["No launch attempts yet."] : events)).joined(separator: "\n")
         UIPasteboard.general.string = report
@@ -87,9 +95,15 @@ enum SkyTok {
             case .failed(.notBundled): record(.missing, mode)
             }
         }
-        func showFailure(_ event: Event, _ message: String) {
-            record(event, mode)
+        func showFailure(_ event: Event, _ message: String, detail: String? = nil) {
+            record(event, mode, detail: detail)
+            guard host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return }
             let alert = UIAlertController(title: "Couldn’t open SkyTok", message: message, preferredStyle: .alert)
+            #if DUAL_LIVE_HOST
+            alert.addAction(UIAlertAction(title: "Manage apps", style: .default) { _ in
+                DualLiveHost.manageApps?()
+            })
+            #endif
             alert.addAction(UIAlertAction(title: "Try again", style: .default) { [weak host, weak alert] _ in
                 // Wait for UIKit to finish dismissing this alert before presenting another screen.
                 let retryLaunch = { [weak host] in
@@ -114,6 +128,24 @@ enum SkyTok {
             alert.addAction(UIAlertAction(title: "OK", style: .cancel))
             host.present(alert, animated: true)
         }
+        #if DUAL_LIVE_HOST
+        guard !launchPending else { record(.busy, mode); return }
+        guard let open = DualLiveHost.openGuest else {
+            showFailure(.guest, "Dual couldn’t connect to LiveContainer.", detail: "Host unavailable")
+            return
+        }
+        launchPending = true
+        Task { @MainActor in
+            defer { launchPending = false }
+            let result = await open()
+            if result == .requested {
+                // Acknowledgement from the host does not prove a feed rendered.
+                record(.guest, mode, detail: result.rawValue)
+            } else {
+                showFailure(.guest, result.message, detail: result.rawValue)
+            }
+        }
+        #else
         let screen: UIViewController
         do {
             guard let controller = try makeViewController() else { throw SkyTokFeedError.notBundled }
@@ -132,6 +164,7 @@ enum SkyTok {
         })
         screen.navigationItem.leftBarButtonItems = [done] + (screen.navigationItem.leftBarButtonItems ?? [])
         host.present(nav, animated: true) { record(.shown, mode) }
+        #endif
     }
 }
 

@@ -2,12 +2,9 @@ import UIKit
 
 // SkyTok provider for Dual's native launcher (SkyTok.handle).
 //
-// Strictly native, so this build has no SkyTok screen to provide:
-// - SkyTok is a tweak that patches TikTok's own app executable. It has no screen of its own.
-// - iOS sandboxes every app and won't let Dual load or run another app's executable
-//   (TikTok's) inside its own process.
-// - TikTok ships no embeddable native SDK for its feed.
-// - No TikTok or SkyTok IPA is bundled, and no browser or web view is used.
+// The ordinary Dual build has no embedded TikTok controller. SkyTok is a tweak
+// for TikTok. The separate DUAL_LIVE_HOST build requests a guest window through
+// LiveContainer instead of presenting a UIKit controller from this provider.
 //
 // makeViewController() therefore always returns nil, and Dual logs
 // "Missing native SkyTok component". If TikTok ever ships an official embeddable

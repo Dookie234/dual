@@ -1,6 +1,7 @@
 import UIKit
 import UserNotifications
 
+#if !DUAL_LIVE_HOST
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     var window: UIWindow?
@@ -45,6 +46,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         done()
     }
 }
+
+#endif
 
 enum Theme {
     static let bg = UIColor(red: 0x11 / 255.0, green: 0x11 / 255.0, blue: 0x11 / 255.0, alpha: 1)
