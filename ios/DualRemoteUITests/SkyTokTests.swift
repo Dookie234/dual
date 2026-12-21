@@ -21,13 +21,17 @@ final class SkyTokTests: XCTestCase {
             XCTAssertTrue(element.waitForExistence(timeout: 30), "Missing \(label): \(app.debugDescription)")
             return element
         }
+        func checkDismissed(_ element: XCUIElement) {
+            let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+            XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 8), .completed)
+        }
 
         button(native ? "Settings" : "Settings (Ctrl+,)").tap()
         let home = native ? "General" : "Appearance"
         XCTAssertTrue(button(home).exists)
         button("SkyTok").tap()
         let open = button("Open SkyTok")
-        XCTAssertEqual(open.isEnabled, withTestScreen)
+        XCTAssertTrue(open.isEnabled)
         let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Use it smartly.")).firstMatch
         XCTAssertTrue(warning.waitForExistence(timeout: 8))
         if withTestScreen {
@@ -42,19 +46,43 @@ final class SkyTokTests: XCTestCase {
                 XCTAssertTrue(button("Open SkyTok").isHittable)
             }
         } else {
-            // A coordinate tap reaches the screen even though the control is disabled.
-            open.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            // Both dismissal paths should leave the tab usable for another attempt.
+            for action in ["Copy logs", "OK"] {
+                open.tap()
+                let failure = app.alerts["Couldn’t open SkyTok"]
+                XCTAssertTrue(failure.waitForExistence(timeout: 8))
+                if action == "Copy logs" {
+                    let shot = XCTAttachment(screenshot: app.screenshot())
+                    shot.name = "Launch failed"
+                    shot.lifetime = .keepAlways
+                    add(shot)
+                }
+                failure.buttons[action].tap()
+                checkDismissed(failure)
+            }
         }
         XCTAssertEqual(app.state, .runningForeground)
         XCTAssertTrue(open.exists)
+        button("Copy logs").tap()
+        let report = app.alerts["Logs copied"]
+        XCTAssertTrue(report.waitForExistence(timeout: 8))
+        let expected = withTestScreen ? "Returned to Dual" : "Missing native SkyTok component"
+        let mode = native ? "Native" : "Classic"
+        let text = report.staticTexts.allElementsBoundByIndex.map { $0.label }.joined(separator: " ")
+        let normalized = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        XCTAssertTrue(normalized.contains("\(mode) \(expected)"), text)
+        XCTAssertTrue(text.contains("iOS "))
+        XCTAssertFalse(text.contains("127.0.0.1"))
+        XCTAssertFalse(text.contains("#t="))
+        report.buttons["OK"].tap()
+        checkDismissed(report)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.lifetime = .keepAlways
         add(shot)
 
         button(home).tap()
-        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: open)
-        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 8), .completed)
+        checkDismissed(open)
         button("SkyTok").tap()
-        XCTAssertEqual(button("Open SkyTok").isEnabled, withTestScreen)
+        XCTAssertTrue(button("Open SkyTok").isEnabled)
     }
 }

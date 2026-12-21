@@ -13,32 +13,99 @@ enum SkyTok {
         .c(16.2, 19, 13.9, 19.3, 12, 18.2), .c(10.2, 19.3, 8.2, 18.9, 7, 17.5), .z
     ]
 
-    // A compatible native integration can register its factory before the UI starts.
-    static var makeViewController: (() -> UIViewController)?
+    enum Action { case open, copyLogs }
+    enum Mode: String, Codable { case native = "Native", classic = "Classic" }
+    static var makeViewController: (() throws -> UIViewController)?
 
-    static var isAvailable: Bool {
-        UIDevice.current.userInterfaceIdiom == .phone && makeViewController != nil
+    // Keep only structured launch events. Never store URLs, chat state or raw errors here.
+    private enum Event: String, Codable {
+        case requested = "Open requested"
+        case missing = "Missing native SkyTok component"
+        case failed = "Could not create native screen"
+        case busy = "Another screen is open"
+        case shown = "Native screen presented"
+        case closed = "Returned to Dual"
     }
 
-    static func present(from host: UIViewController) {
-        guard isAvailable, host.presentedViewController == nil,
-              let screen = makeViewController?() else { return }
+    private struct Entry: Codable {
+        let time: Date
+        let mode: Mode
+        let event: Event
+    }
+
+    private static let logKey = "skyTokLaunchHistory"
+    private static var history: [Entry] {
+        guard let data = UserDefaults.standard.data(forKey: logKey),
+              let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
+        return entries
+    }
+
+    private static func record(_ event: Event, _ mode: Mode) {
+        var entries = history
+        entries.append(Entry(time: Date(), mode: mode, event: event))
+        if let data = try? JSONEncoder().encode(Array(entries.suffix(12))) {
+            UserDefaults.standard.set(data, forKey: logKey)
+        }
+    }
+
+    private static func copyReport() -> String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        let events = history.map { "\($0.time.ISO8601Format())  \($0.mode.rawValue)  \($0.event.rawValue)" }
+        let header = "Dual \(version) (\(build)) · iOS \(UIDevice.current.systemVersion) · SkyTok"
+        let report = ([header] + (events.isEmpty ? ["No launch attempts yet."] : events)).joined(separator: "\n")
+        UIPasteboard.general.string = report
+        return report
+    }
+
+    static func handle(_ action: Action, from host: UIViewController, mode: Mode) {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        guard host.presentedViewController == nil, host.viewIfLoaded?.window != nil else {
+            if action == .open { record(.busy, mode) }
+            return
+        }
+        if action == .copyLogs {
+            let alert = UIAlertController(title: "Logs copied", message: copyReport(), preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            host.present(alert, animated: true)
+            return
+        }
+
+        record(.requested, mode)
+        func showFailure(_ event: Event, _ message: String) {
+            record(event, mode)
+            let alert = UIAlertController(title: "Couldn’t open SkyTok", message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Copy logs", style: .default) { _ in _ = copyReport() })
+            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            host.present(alert, animated: true)
+        }
+        let screen: UIViewController
+        do {
+            guard let controller = try makeViewController?() else {
+                showFailure(.missing, "This build of Dual doesn’t include the native SkyTok screen.")
+                return
+            }
+            screen = controller
+        } catch {
+            showFailure(.failed, "SkyTok couldn’t start. You can try again or copy the launch logs.")
+            return
+        }
         let nav = UINavigationController(rootViewController: screen)
         nav.modalPresentationStyle = .fullScreen
         let done = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak nav] _ in
-            nav?.dismiss(animated: true)
+            nav?.dismiss(animated: true) { record(.closed, mode) }
         })
         screen.navigationItem.leftBarButtonItems = [done] + (screen.navigationItem.leftBarButtonItems ?? [])
-        host.present(nav, animated: true)
+        host.present(nav, animated: true) { record(.shown, mode) }
     }
 }
 
 struct SkyTokPane: View {
     @Environment(\.pal) private var p
-    let open: () -> Void
+    let perform: (SkyTok.Action) -> Void
 
     var body: some View {
-        let available = SkyTok.isAvailable
         VStack(spacing: 0) {
             Lucide(cmds: SkyTok.cloud)
                 .fill(p.btnText)
@@ -49,14 +116,16 @@ struct SkyTokPane: View {
                 .accessibilityHidden(true)
             Text("SkyTok").ts(22, p.text, 600, ls: -0.025).padding(.top, 16)
                 .accessibilityAddTraits(.isHeader)
-            if !available {
-                Text("This build of Dual doesn’t include SkyTok.")
-                    .ts(13, p.text2, lh: 1.55).multilineTextAlignment(.center).padding(.top, 6)
-            }
-            Text("Open SkyTok").ts(13.5, available ? p.btnText : p.text2, 500)
+            Text("Open SkyTok").ts(13.5, p.btnText, 500)
                 .padding(.horizontal, 24).frame(height: 44)
-                .background(RoundedRectangle(cornerRadius: 10).fill(available ? p.btn : p.active))
-                .press(open).disabled(!available).padding(.top, 20)
+                .background(RoundedRectangle(cornerRadius: 10).fill(p.btn))
+                .press { perform(.open) }.padding(.top, 20)
+            HStack(spacing: 7) {
+                Ic(IconData.copy, p.text2, 15).accessibilityHidden(true)
+                Text("Copy logs").ts(13, p.text2, 500)
+            }
+            .padding(.horizontal, 12).frame(height: 44).contentShape(Rectangle())
+            .press { perform(.copyLogs) }.padding(.top, 4)
             HStack(alignment: .top, spacing: 10) {
                 Ic(IconData.shieldAlert, p.text2, 16)
                     .padding(.top, 2).accessibilityHidden(true)
@@ -67,7 +136,7 @@ struct SkyTokPane: View {
             .padding(14)
             .frame(maxWidth: 310, alignment: .leading)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.border, lineWidth: 1))
-            .padding(.top, 24)
+            .padding(.top, 12)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 80)

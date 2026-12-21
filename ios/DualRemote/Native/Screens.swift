@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 struct Host {
     let onClassic: () -> Void
     let onRescan: () -> Void
-    let onSkyTok: () -> Void
+    let onSkyTok: (SkyTok.Action) -> Void
     let openURL: (URL) -> Void
 }
 
@@ -841,7 +841,7 @@ private struct SettingsSheet: View {
                         Field(label: "This iPhone", hint: "Paired with Dual on your PC at \(store.api.origin.replacingOccurrences(of: "http://", with: "")).") { Dot(color: store.offline ? p.text3 : p.ok, size: 8) }
                         Field(label: "Pair again", hint: "Scan a new QR code from Dual → Settings → Remote.", last: true) { Btn(label: "Scan QR code", small: true) { host.onRescan() } }
                     case "skytok":
-                        SkyTokPane(open: host.onSkyTok)
+                        SkyTokPane(perform: host.onSkyTok)
                     default:
                         H3(text: "Experimental")
                         Text("Features still being tried out. They may be rough or missing things.").ts(13, p.text2, lh: 1.55).padding(.bottom, 8)
@@ -962,7 +962,7 @@ private struct Unpaired: View {
 final class NativeRoot: UIHostingController<AnyView> {
     let store: DualStore
 
-    init?(link: String, open: String? = nil, onClassic: @escaping () -> Void, onRescan: @escaping () -> Void, onSkyTok: @escaping () -> Void, onStatus: @escaping ([J]) -> Void) {
+    init?(link: String, open: String? = nil, onClassic: @escaping () -> Void, onRescan: @escaping () -> Void, onSkyTok: @escaping (SkyTok.Action) -> Void, onStatus: @escaping ([J]) -> Void) {
         guard let api = DualAPI(link: link) else { return nil }
         Fonts.register()
         let store = DualStore(api: api)

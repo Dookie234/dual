@@ -50,8 +50,8 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
             self?.openDual(url)
         }, onRescan: { [weak self] in
             self?.forget(); self?.scan()
-        }, onSkyTok: { [weak self] in
-            if let self { SkyTok.present(from: self) }
+        }, onSkyTok: { [weak self] action in
+            if let self { SkyTok.handle(action, from: self, mode: .native) }
         }, onStatus: { [weak self] sessions in
             // same running/done tracking the web view reports
             let running = sessions.filter { ($0["running"] as? Bool) == true }.map { ["id": $0["id"] ?? "", "title": $0["title"] ?? "Chat"] }
@@ -152,8 +152,8 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
           setNative: function (on) { window.webkit.messageHandlers.dual.postMessage({ t: 'native', on: !!on }); }
         };
         if (\(isPhone)) {
-          window.DualAndroid.skyTokAvailable = \(SkyTok.isAvailable);
           window.DualAndroid.openSkyTok = function () { window.webkit.messageHandlers.dual.postMessage({ t: 'skytok' }); };
+          window.DualAndroid.copySkyTokLogs = function () { window.webkit.messageHandlers.dual.postMessage({ t: 'skytokLogs' }); };
         }
         """
         ucc.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -248,8 +248,8 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
     fileprivate func message(_ message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.webView === web,
               let d = message.body as? [String: Any], let t = d["t"] as? String else { return }
-        if t == "skytok" {
-            SkyTok.present(from: self)
+        if t == "skytok" || t == "skytokLogs" {
+            SkyTok.handle(t == "skytok" ? .open : .copyLogs, from: self, mode: .classic)
             return
         }
         if t == "rescan" { forget(); scan(); return }
