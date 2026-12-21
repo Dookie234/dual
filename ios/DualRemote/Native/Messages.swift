@@ -63,7 +63,7 @@ struct MsgCtx {
     let owner: String?
     let imageURL: (String) -> URL?
     let attachmentURL: (String) -> URL?
-    let onRegenerate: (String) -> Void
+    let onRegenerate: @MainActor (String) -> Void
 }
 
 struct MessageView: View {

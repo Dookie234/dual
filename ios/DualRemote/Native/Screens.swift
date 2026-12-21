@@ -120,7 +120,7 @@ private func groupParallel(_ list: [Msg]) -> [[Msg]] {
     return out
 }
 
-private func ctxFor(_ store: DualStore, owner: String?) -> MsgCtx {
+@MainActor private func ctxFor(_ store: DualStore, owner: String?) -> MsgCtx {
     let sid = store.activeId
     let friend = store.link?.s("peerName").flatMap { $0.isEmpty ? nil : $0 } ?? "Your friend"
     return MsgCtx(
@@ -315,7 +315,10 @@ private struct FlowRow: Layout {
     var spacing: CGFloat = 8
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(proposal.width ?? .infinity, subviews)
-        return CGSize(width: proposal.width ?? rows.map(\.w).max() ?? 0, height: rows.map(\.h).reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1)))
+        let maxW: CGFloat = rows.map { $0.w }.max() ?? 0
+        let totalH: CGFloat = rows.map { $0.h }.reduce(0, +)
+        let gaps: CGFloat = spacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: proposal.width ?? maxW, height: totalH + gaps)
     }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = b.minY
@@ -553,7 +556,7 @@ private struct Sidebar: View {
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
         .frame(maxHeight: .infinity)
-        .background(p.bg.shadow(.drop(color: .black.opacity(p.dark ? 0.5 : 0.12), radius: 24)).ignoresSafeArea(edges: .bottom))
+        .background(Rectangle().fill(p.bg).shadow(color: .black.opacity(p.dark ? 0.5 : 0.12), radius: 24).ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .trailing) { Rectangle().fill(p.border).frame(width: 1).ignoresSafeArea(edges: .bottom) }
     }
 }
