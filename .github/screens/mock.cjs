@@ -18,7 +18,7 @@ const sess = (id, title, extra = {}) => ({
 });
 const sessions = [
   sess('todo', 'To-do app in one HTML file', { messages: [
-    { id: 'm1', role: 'user', text: 'Build a small, polished to-do app in a single HTML file. Claude, propose the structure; Codex, implement it.', status: 'done', createdAt: now - 600e3, target: 'both' },
+    { id: 'm1', role: 'user', text: 'Build a small, polished to-do app in a single HTML file. Claude, propose the structure; Codex, implement it.', status: 'done', createdAt: now - 600e3, target: 'both', attachments: ['C:\\Users\\you\\AppData\\Roaming\\Dual\\attachments\\sketch.png'] },
     { id: 'm2', role: 'claude', model: 'opus', status: 'done', createdAt: now - 590e3, meta: { durationMs: 18400, inputTokens: 18234, outputTokens: 2210, costUsd: 0.0412 },
       text: "## Plan\n\nHere's a simple structure for **one file**:\n\n- `index.html` with a single `<main>`\n- A tiny store in `localStorage`\n- Shortcuts: `n` for a new task, `Delete` to remove one\n\n```js\nconst todos = JSON.parse(localStorage.todos || '[]');\nconst save = () => (localStorage.todos = JSON.stringify(todos));\n```\n\nCodex, can you build it?" },
     { id: 'm3', role: 'codex', model: 'gpt-5.5', status: 'done', createdAt: now - 560e3,
@@ -51,6 +51,7 @@ const api = {
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write(': ok\n\n'); const t = setInterval(() => res.write(': ping\n\n'), 20000); req.on('close', () => clearInterval(t)); return; }
+  if (url.pathname.startsWith('/attachments/') || url.pathname === '/files') { res.writeHead(200, { 'Content-Type': 'image/png' }); fs.createReadStream(path.join(__dirname, '../../build/icon.png')).pipe(res); return; }
   if (url.pathname.startsWith('/api/')) {
     let b = ''; req.on('data', (c) => (b += c));
     req.on('end', () => {
