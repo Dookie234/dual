@@ -22,11 +22,13 @@ shot native-empty 7 -native YES -shot none
 shot native-sidebar 8 -native YES -open todo -shot sidebar
 shot native-activity 8 -native YES -open todo -shot activity
 shot native-settings 8 -native YES -shot settings
+shot native-skytok 8 -native YES -shot skytok
 # light theme
 kill $(cat mock.pid); THEME=light nohup node .github/screens/mock.cjs > mock2.log 2>&1 & sleep 2
 xcrun simctl ui "$UDID" appearance light
 shot classic-chat-light 14 -native NO -open todo -shot none
 shot native-chat-light 8 -native YES -open todo -shot none
 shot native-empty-light 7 -native YES -shot none
+shot native-skytok-light 8 -native YES -shot skytok
 xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "DualRemote"' --style compact 2>/dev/null | tail -80 > $OUT/log.txt
 ls -la $OUT

@@ -535,6 +535,14 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
   .modal-content h3 { margin-right: 40px; }
 }
 
+.skytok-pane { display: flex; flex-direction: column; align-items: center; padding-top: clamp(16px, 12vh, 108px); text-align: center; }
+.skytok-mark { width: 68px; height: 68px; border-radius: 18px; display: grid; place-items: center; background: var(--btn); color: var(--btn-text); }
+.skytok-mark svg { width: 42px; height: 42px; }
+.modal-content .skytok-pane h3 { margin: 16px 0 0; font-size: 22px; letter-spacing: -0.025em; }
+.skytok-pane p { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.skytok-pane .btn { margin-top: 20px; min-height: 44px; padding: 0 24px; }
+.skytok-pane .btn:disabled { background: var(--surface-active); color: var(--text-2); cursor: default; }
+
 /* reduced motion */
 :root[data-reduced='true'] *, :root[data-reduced='true'] *::before, :root[data-reduced='true'] *::after {
   animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important;

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct Host {
     let onClassic: () -> Void
     let onRescan: () -> Void
+    let onSkyTok: () -> Void
     let openURL: (URL) -> Void
 }
 
@@ -789,17 +790,27 @@ private struct SettingsSheet: View {
     @Environment(\.pal) var p
     @Bindable var store: DualStore
     let host: Host
-    @State private var tab = "general"
+    @State private var tab = NativeRoot.shot == "skytok" && UIDevice.current.userInterfaceIdiom == .phone ? "skytok" : "general"
+    private var tabs: [(String, String, [PathCmd])] {
+        var items = [("general", "General", IconData.settings), ("remote", "Remote", IconData.smartphone),
+                     ("experimental", "Experimental", IconData.flaskConical)]
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            items.insert(("skytok", "SkyTok", SkyTok.cloud), at: 1)
+        }
+        return items
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        ForEach([("general", "General", IconData.settings), ("remote", "Remote", IconData.smartphone), ("experimental", "Experimental", IconData.flaskConical)], id: \.0) { t in
+                        ForEach(tabs, id: \.0) { t in
                             HStack(spacing: 10) { Ic(t.2, p.text2, 16); Text(t.1).ts(13.5, p.text) }
                                 .padding(.horizontal, 12).frame(height: 36)
                                 .background(Capsule().fill(tab == t.0 ? p.sideActive : .clear))
                                 .press { withAnimation(easeStd(0.15)) { tab = t.0 } }
+                                .accessibilityAddTraits(tab == t.0 ? .isSelected : [])
                         }
                     }
                 }
@@ -829,6 +840,8 @@ private struct SettingsSheet: View {
                         H3(text: "Remote")
                         Field(label: "This iPhone", hint: "Paired with Dual on your PC at \(store.api.origin.replacingOccurrences(of: "http://", with: "")).") { Dot(color: store.offline ? p.text3 : p.ok, size: 8) }
                         Field(label: "Pair again", hint: "Scan a new QR code from Dual → Settings → Remote.", last: true) { Btn(label: "Scan QR code", small: true) { host.onRescan() } }
+                    case "skytok":
+                        SkyTokPane(open: host.onSkyTok)
                     default:
                         H3(text: "Experimental")
                         Text("Features still being tried out. They may be rough or missing things.").ts(13, p.text2, lh: 1.55).padding(.bottom, 8)
@@ -949,20 +962,20 @@ private struct Unpaired: View {
 final class NativeRoot: UIHostingController<AnyView> {
     let store: DualStore
 
-    init?(link: String, open: String? = nil, onClassic: @escaping () -> Void, onRescan: @escaping () -> Void, onStatus: @escaping ([J]) -> Void) {
+    init?(link: String, open: String? = nil, onClassic: @escaping () -> Void, onRescan: @escaping () -> Void, onSkyTok: @escaping () -> Void, onStatus: @escaping ([J]) -> Void) {
         guard let api = DualAPI(link: link) else { return nil }
         Fonts.register()
         let store = DualStore(api: api)
         self.store = store
         store.onSessions = onStatus
-        let host = Host(onClassic: onClassic, onRescan: onRescan, openURL: { openInApp($0) })
+        let host = Host(onClassic: onClassic, onRescan: onRescan, onSkyTok: onSkyTok, openURL: { openInApp($0) })
         super.init(rootView: AnyView(DualApp(store: store, host: host)))
         view.backgroundColor = UIColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x10 / 255, alpha: 1)
         store.start(open: open)
         store.onTheme = { [weak self] d in self?.dark = d }
         if let s = Self.shot {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                withAnimation { store.sidebar = s == "sidebar"; store.activity = s == "activity"; store.settingsOpen = s == "settings" }
+                withAnimation { store.sidebar = s == "sidebar"; store.activity = s == "activity"; store.settingsOpen = s == "settings" || s == "skytok" }
             }
         }
     }

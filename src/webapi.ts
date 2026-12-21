@@ -12,8 +12,8 @@ export function imageUrl(file: string): string | null {
 /** The key this page uses (for links to files, which can't carry a header). */
 export const dualToken = () => sessionStorage.getItem('dual-token') || '';
 export const isRemoteClient = () => !/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-/** The Dual Remote Android app adds this to the page. */
-export const androidApp = () => (window as unknown as { DualAndroid?: { rescan(): void; status?(json: string): void; setNative?(on: boolean): void } }).DualAndroid;
+/** Both phone apps expose this bridge. Only the iPhone host provides openSkyTok. */
+export const androidApp = () => (window as unknown as { DualAndroid?: { rescan(): void; status?(json: string): void; setNative?(on: boolean): void; skyTokAvailable?: boolean; openSkyTok?(): void } }).DualAndroid;
 export const IMAGE_RE = /\.(png|jpe?g|gif|webp)$/i;
 
 export function installWebApi() {

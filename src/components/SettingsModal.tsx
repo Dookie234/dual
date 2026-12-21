@@ -19,6 +19,16 @@ const TABS = [
   { id: 'remote', label: 'Remote', icon: Smartphone },
 ];
 
+// Same 24-point cloud as the iPhone's native settings.
+function SkyTokIcon({ solid = false }: { solid?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill={solid ? 'currentColor' : 'none'} stroke="currentColor"
+      strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 17.5C1.5 19.2 0 12.1 4.5 10.9C4.5 9 6 7.8 7.8 8.3C10 3.5 16.3 4.3 17.3 9C19 8.7 20 9.9 20 11.3C24 12.7 22.1 19 17.5 17.6C16.2 19 13.9 19.3 12 18.2C10.2 19.3 8.2 18.9 7 17.5Z" />
+    </svg>
+  );
+}
+
 function Field({ label, hint, children, col }: { label: string; hint?: string; children: ReactNode; col?: boolean }) {
   return (
     <div className={`field${col ? ' col' : ''}`}>
@@ -179,6 +189,11 @@ export function SettingsModal() {
   const st = useStore((s) => s.settings)!;
   const save = useStore((s) => s.saveSettings);
   const set = (p: Partial<Settings>) => save(p);
+  const phone = androidApp();
+  const tabs = phone?.openSkyTok
+    ? [TABS[0], { id: 'skytok', label: 'SkyTok', icon: SkyTokIcon }, ...TABS.slice(1)]
+    : [...TABS];
+  if (phone?.setNative) tabs.push({ id: 'experimental', label: 'Experimental', icon: FlaskConical });
 
   useEffect(() => {
     if (!open) return;
@@ -217,6 +232,14 @@ export function SettingsModal() {
       case 'updates': return <UpdatesTab />;
       case 'remote': return <RemoteTab />;
       case 'experimental': return <ExperimentalTab />;
+      case 'skytok': return phone?.openSkyTok ? (
+        <div className="skytok-pane">
+          <div className="skytok-mark"><SkyTokIcon solid /></div>
+          <h3>SkyTok</h3>
+          {!phone.skyTokAvailable && <p>SkyTok isn’t included in this build of Dual.</p>}
+          <button className="btn primary press" disabled={!phone.skyTokAvailable} onClick={() => phone.openSkyTok?.()}>Open SkyTok</button>
+        </div>
+      ) : null;
       case 'collaboration': return (
         <>
           <h3>Collaboration</h3>
@@ -254,8 +277,8 @@ export function SettingsModal() {
             exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.14, ease: EASE } }}>
             <div className="modal-nav">
               <h2>Settings</h2>
-              {[...TABS, ...(androidApp()?.setNative ? [{ id: 'experimental', label: 'Experimental', icon: FlaskConical }] : [])].map((t) => (
-                <button key={t.id} className="side-btn press" style={tab === t.id ? { background: 'var(--surface-active)' } : undefined} onClick={() => setUi({ settingsTab: t.id })} aria-current={tab === t.id}>
+              {tabs.map((t) => (
+                <button key={t.id} className="side-btn press" aria-label={t.label} style={tab === t.id ? { background: 'var(--surface-active)' } : undefined} onClick={() => setUi({ settingsTab: t.id })} aria-current={tab === t.id}>
                   <t.icon /><span>{t.label}</span>
                 </button>
               ))}

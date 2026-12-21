@@ -50,6 +50,8 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
             self?.openDual(url)
         }, onRescan: { [weak self] in
             self?.forget(); self?.scan()
+        }, onSkyTok: { [weak self] in
+            if let self { SkyTok.present(from: self) }
         }, onStatus: { [weak self] sessions in
             // same running/done tracking the web view reports
             let running = sessions.filter { ($0["running"] as? Bool) == true }.map { ["id": $0["id"] ?? "", "title": $0["title"] ?? "Chat"] }
@@ -142,12 +144,17 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         let cfg = WKWebViewConfiguration()
         let ucc = WKUserContentController()
         // the page talks to the app through the same small bridge as on Android
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
         let js = """
         window.DualAndroid = {
           rescan: function () { window.webkit.messageHandlers.dual.postMessage({ t: 'rescan' }); },
           status: function (j) { window.webkit.messageHandlers.dual.postMessage({ t: 'status', j: j }); },
           setNative: function (on) { window.webkit.messageHandlers.dual.postMessage({ t: 'native', on: !!on }); }
         };
+        if (\(isPhone)) {
+          window.DualAndroid.skyTokAvailable = \(SkyTok.isAvailable);
+          window.DualAndroid.openSkyTok = function () { window.webkit.messageHandlers.dual.postMessage({ t: 'skytok' }); };
+        }
         """
         ucc.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         ucc.add(WeakHandler(self), name: "dual")
@@ -238,8 +245,13 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     // MARK: messages from the page
 
-    fileprivate func message(_ body: Any) {
-        guard let d = body as? [String: Any], let t = d["t"] as? String else { return }
+    fileprivate func message(_ message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.webView === web,
+              let d = message.body as? [String: Any], let t = d["t"] as? String else { return }
+        if t == "skytok" {
+            SkyTok.present(from: self)
+            return
+        }
         if t == "rescan" { forget(); scan(); return }
         if t == "status", let j = d["j"] as? String { status(j) }
         if t == "native", (d["on"] as? Bool) == true, let url = UserDefaults.standard.string(forKey: "url") {
@@ -320,7 +332,7 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
 private final class WeakHandler: NSObject, WKScriptMessageHandler {
     weak var target: MainViewController?
     init(_ t: MainViewController) { target = t }
-    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.message(m.body) }
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { target?.message(m) }
 }
 
 // MARK: no "∧ ∨ Done" bar above the keyboard
