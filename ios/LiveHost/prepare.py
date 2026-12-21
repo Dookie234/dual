@@ -1,5 +1,7 @@
 """Apply the Dual UI integration to a disposable, pinned LiveContainer checkout."""
 from pathlib import Path
+import json
+import os
 import plistlib
 import shutil
 import subprocess
@@ -49,9 +51,19 @@ edit("xcconfigs/Global.xcconfig", "com.kdt.livecontainer$(DEVELOPMENT_TEAM_SUFFI
      "app.dual.remote.live$(DEVELOPMENT_TEAM_SUFFIX)")
 info = root / "Resources/Info.plist"
 props = plistlib.loads(info.read_bytes())
-props["CFBundleDisplayName"] = "Dual LC"
+props["CFBundleDisplayName"] = "Dual"
+# Dual's own version for Dual's logs and screens. LiveContainer keeps its version keys
+# so the host and its extensions stay consistent.
+package = json.loads((here.parent.parent / "package.json").read_text())
+props["DualVersion"] = package["version"]
+props["DualBuild"] = os.environ.get("GITHUB_RUN_NUMBER", "1")
+# Dual's icon, without LiveContainer's dark and tinted variants.
+props.pop("CFBundleIconUsesAutomaticDarkModeVariant", None)
 props["NSCameraUsageDescription"] = "Scan the Dual pairing QR code or use camera features in a hosted app."
 props["NSLocalNetworkUsageDescription"] = "Connect to Dual on your local network."
 info.write_bytes(plistlib.dumps(props, sort_keys=False))
+icon = root / "Resources/Assets.xcassets/AppIcon.appiconset"
+shutil.rmtree(icon)
+shutil.copytree(here.parent / "DualRemote/Assets.xcassets/AppIcon.appiconset", icon)
 for font in (here.parent / "DualRemote/Fonts").glob("*.ttf"):
     shutil.copyfile(font, root / "Resources" / font.name)

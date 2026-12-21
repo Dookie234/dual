@@ -18,7 +18,7 @@ struct DualContainerRoot: View {
                     HStack {
                         Button("Back to Dual") { managing = false }
                         Spacer()
-                        Text("LiveContainer").foregroundStyle(.secondary)
+                        Text("Manage apps").foregroundStyle(.secondary)
                     }.padding()
                     LCTabView(appDataFolderNames: $appDataFolderNames, tweakFolderNames: $tweakFolderNames)
                 }
@@ -48,12 +48,20 @@ private func openDualGuest() async -> DualGuestResult {
     else { return .extensionMissing }
 
     // Only consider visible, already registered guests. Never auto-select between copies.
-    let knownIDs: Set<String> = ["com.zhiliaoapp.musically", "com.claudetok.ios"]
-    let matches = DataManager.shared.model.apps.filter { model in
-        !model.uiIsHidden && !model.appInfo.isHidden &&
-            knownIDs.contains(model.appInfo.bundleIdentifier() ?? "")
+    // Re-signed and tweaked copies often change the bundle ID or name, so match on
+    // TikTok's ID prefix or a TikTok / SkyTok name.
+    func isTikTok(_ model: LCAppModel) -> Bool {
+        let id = (model.appInfo.bundleIdentifier() ?? "").lowercased()
+        let name = (model.appInfo.displayName() ?? "").lowercased()
+        return id.hasPrefix("com.zhiliaoapp.musically") || id == "com.claudetok.ios"
+            || ["tiktok", "skytok"].contains { id.contains($0) || name.contains($0) }
     }
-    guard let app = matches.first else { return .absent }
+    let library = DataManager.shared.model
+    let matches = library.apps.filter { !$0.uiIsHidden && !$0.appInfo.isHidden && isTikTok($0) }
+    guard let app = matches.first else {
+        if library.hiddenApps.contains(where: isTikTok) || library.apps.contains(where: isTikTok) { return .hidden }
+        return library.apps.isEmpty && library.hiddenApps.isEmpty ? .emptyLibrary : .absent
+    }
     guard matches.count == 1 else { return .multiple }
     guard !app.uiIsLocked, !app.appInfo.isLocked else { return .restricted }
     guard app.uiIsShared, app.appInfo.isShared else { return .unshared }

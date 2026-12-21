@@ -58,8 +58,9 @@ enum SkyTok {
 
     private static func copyReport() -> String {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
+        // The LiveContainer build stores Dual's own version separately from the host's.
+        let version = (info?["DualVersion"] ?? info?["CFBundleShortVersionString"]) as? String ?? "?"
+        let build = (info?["DualBuild"] ?? info?["CFBundleVersion"]) as? String ?? "?"
         let events = history.map { entry in
             let detail = entry.detail.map { "  " + $0 } ?? ""
             return "\(entry.time.ISO8601Format())  \(entry.mode.rawValue)  \(entry.event.rawValue)" + detail

@@ -1,13 +1,13 @@
 # Dual LC for iPhone
 
-This is an experimental standalone build of Dual using the LiveContainer 3.8.0 window manager. It has its own app ID, `app.dual.remote.live`. No TikTok app, SkyTok tweak, account, certificate or guest package is supplied. The app ID identifies a candidate, but cannot verify that an app is genuine or that it contains the SkyTok tweak.
+This is an experimental standalone build of Dual (shown as **Dual** on the home screen) using the LiveContainer 3.8.0 window manager. It has its own app ID, `app.dual.remote.live`. No TikTok app, SkyTok tweak, account, certificate or guest package is supplied. The app ID identifies a candidate, but cannot verify that an app is genuine or that it contains the SkyTok tweak.
 
 ## For Omar
 
-1. Keep regular Dual installed. Use the [supported installation methods](https://livecontainer.github.io/docs/installation) for the standalone host and retain its app extensions. Sideloadly is unsupported. Avoid installing alongside another LiveContainer instance that uses the same URL scheme and storage groups.
-2. Start Dual LC **without pairing it to a PC**. Select **Open SkyTok**. If no eligible guest exists, the alert offers **Manage apps** to inspect LiveContainer’s own library. Use only a trusted app you have permission to run. The ordinary App Store installation elsewhere on the phone is unavailable here.
-3. Choose **Back to Dual**. If the library already has one visible, unlocked, shared TikTok or SkyTok guest, use **Open SkyTok**. Dual requests a maximized virtual window. It does not open a TikTok website or redirect to a second container.
-4. Close the window with the host's close control. Select **Copy logs** on Dual's setup screen or SkyTok tab. Report whether a real, interactive feed appeared, whether it closed back to Dual, and the copied log. A window request alone is not evidence that the guest loaded.
+1. Keep regular Dual installed. This build installs next to it as a separate app, also named **Dual**, with Dual's icon. Install it with SideStore or AltStore and keep its app extensions. Sideloadly is unsupported.
+2. Pair it with the PC, turn on **Settings → Experimental → Native app**, then open **Settings → SkyTok** and tap **Open SkyTok**.
+3. If no TikTok or SkyTok app is installed in it yet, the alert offers **Manage apps**. Add the IPA there, keep it visible, unlocked and shared, choose **Back to Dual** and try again. The App Store TikTok elsewhere on the phone can't be used here.
+4. Close the TikTok window with its close control. Tap **Copy logs** on the SkyTok tab. Report whether a real, interactive feed appeared, whether it closed back to Dual, and the copied log. A window request alone is not evidence that the guest loaded.
 
 ## Privacy and limitations
 

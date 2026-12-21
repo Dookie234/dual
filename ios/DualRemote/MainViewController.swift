@@ -111,23 +111,6 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         var items: [UIView] = [title, body]
         if let error = error { items.append(label(error, size: 14, weight: .regular, color: Theme.err)) }
         items += [scan, or, input, go]
-        #if DUAL_LIVE_HOST
-        let open = button("Open SkyTok", primary: false)
-        open.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            self.view.endEditing(true)
-            SkyTok.handle(.open, from: self, mode: .native)
-        }, for: .touchUpInside)
-        let logs = button("Copy logs", primary: false)
-        logs.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            SkyTok.handle(.copyLogs, from: self, mode: .native)
-        }, for: .touchUpInside)
-        let guestActions = UIStackView(arrangedSubviews: [open, logs])
-        guestActions.spacing = 10
-        guestActions.distribution = .fillEqually
-        items.append(guestActions)
-        #endif
         let stack = UIStackView(arrangedSubviews: items)
         stack.axis = .vertical
         stack.spacing = 14

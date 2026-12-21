@@ -5,6 +5,8 @@ import UIKit
 public enum DualGuestResult: String {
     case requested = "In-app window requested"
     case absent = "No matching guest"
+    case emptyLibrary = "No apps installed in container"
+    case hidden = "Guest is hidden"
     case multiple = "Multiple matching guests"
     case restricted = "Guest is locked"
     case unshared = "Guest is not shared"
@@ -16,7 +18,9 @@ public enum DualGuestResult: String {
 
     var message: String {
         switch self {
-        case .absent: return "No TikTok or SkyTok app is available in this container. Dual doesn’t include one. Check Manage apps."
+        case .absent: return "Dual has apps installed, but none of them is TikTok or SkyTok. Add one in Manage apps."
+        case .emptyLibrary: return "No apps are installed in Dual yet. Tap Manage apps, add a TikTok or SkyTok IPA, then try again."
+        case .hidden: return "TikTok is installed but hidden. Unhide it in Manage apps and try again."
         case .multiple: return "Several matching apps are available. Keep one visible in Manage apps and try again."
         case .restricted: return "The app is locked. Review its settings in Manage apps."
         case .unshared: return "LiveContainer needs a shared app for in-app windows. Check the app’s settings in Manage apps."
