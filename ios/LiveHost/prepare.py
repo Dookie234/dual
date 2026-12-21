@@ -41,6 +41,14 @@ edit(model, "dualWindowOnly: Bool = false) async throws{",
      "dualWindowOnly: Bool = false) async throws{\n"
      "        if dualWindowOnly && isAppRunning { throw DualWindowError.inUse }")
 
+# Guest windows: upstream puts the virtual-window host view inside the root view's first
+# subview. In Dual LC that is the hidden (opacity 0) LiveContainer screen, so TikTok ran
+# and played sound but stayed invisible. Attach it to the key window instead, like the
+# dock. VirtualWindowsHostView passes touches through when no window is hit.
+edit("MultitaskSupport/MultitaskDockView.swift",
+     "keyWindow!.rootViewController!.view.subviews.first!.addSubview(self.windowHostingView)",
+     "keyWindow!.addSubview(self.windowHostingView)")
+
 # Build Dual in its own Swift module to avoid clashes with upstream AppDelegate and types.
 project = "LiveContainer.xcodeproj/project.pbxproj"
 anchor = "PRODUCT_BUNDLE_IDENTIFIER = com.kdtLiveContainerSwiftUI;"
