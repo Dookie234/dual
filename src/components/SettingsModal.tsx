@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cable, Cpu, Palette, Users, X, RefreshCw, FolderOpen, Sparkles, Plus, Trash2, Download, Smartphone } from 'lucide-react';
+import { Cable, Cpu, Palette, Users, X, RefreshCw, FolderOpen, Sparkles, Plus, Trash2, Download, Smartphone, ShieldAlert } from 'lucide-react';
 import { RemoteTab } from './RemoteTab';
 import { ExperimentalTab } from './ExperimentalTab';
 import { androidApp } from '../webapi';
@@ -236,8 +236,12 @@ export function SettingsModal() {
         <div className="skytok-pane">
           <div className="skytok-mark"><SkyTokIcon solid /></div>
           <h3>SkyTok</h3>
-          {!phone.skyTokAvailable && <p>SkyTok isn’t included in this build of Dual.</p>}
+          {!phone.skyTokAvailable && <p>This build of Dual doesn’t include SkyTok.</p>}
           <button className="btn primary press" disabled={!phone.skyTokAvailable} onClick={() => phone.openSkyTok?.()}>Open SkyTok</button>
+          <div className="skytok-notice" role="note">
+            <ShieldAlert size={16} aria-hidden="true" />
+            <span>An IPA from the internet may have been modified. Use it smartly.</span>
+          </div>
         </div>
       ) : null;
       case 'collaboration': return (

@@ -542,6 +542,12 @@ textarea.input { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 .skytok-pane p { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: var(--text-2); }
 .skytok-pane .btn { margin-top: 20px; min-height: 44px; padding: 0 24px; }
 .skytok-pane .btn:disabled { background: var(--surface-active); color: var(--text-2); cursor: default; }
+.skytok-notice {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; max-width: 310px;
+  margin-top: 24px; padding: 14px; border: 1px solid var(--border); border-radius: 12px;
+  text-align: left; font-size: 13px; line-height: 1.5; color: var(--text-2);
+}
+.skytok-notice svg { flex: none; margin-top: 2px; }
 
 /* reduced motion */
 :root[data-reduced='true'] *, :root[data-reduced='true'] *::before, :root[data-reduced='true'] *::after {

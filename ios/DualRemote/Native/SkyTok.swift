@@ -50,13 +50,24 @@ struct SkyTokPane: View {
             Text("SkyTok").ts(22, p.text, 600, ls: -0.025).padding(.top, 16)
                 .accessibilityAddTraits(.isHeader)
             if !available {
-                Text("SkyTok isn’t included in this build of Dual.")
+                Text("This build of Dual doesn’t include SkyTok.")
                     .ts(13, p.text2, lh: 1.55).multilineTextAlignment(.center).padding(.top, 6)
             }
             Text("Open SkyTok").ts(13.5, available ? p.btnText : p.text2, 500)
                 .padding(.horizontal, 24).frame(height: 44)
                 .background(RoundedRectangle(cornerRadius: 10).fill(available ? p.btn : p.active))
                 .press(open).disabled(!available).padding(.top, 20)
+            HStack(alignment: .top, spacing: 10) {
+                Ic(IconData.shieldAlert, p.text2, 16)
+                    .padding(.top, 2).accessibilityHidden(true)
+                Text("An IPA from the internet may have been modified. Use it smartly.")
+                    .ts(13, p.text2, lh: 1.5)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(maxWidth: 310, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.border, lineWidth: 1))
+            .padding(.top, 24)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 80)

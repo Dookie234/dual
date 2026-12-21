@@ -25,6 +25,8 @@ final class SkyTokTests: XCTestCase {
         button("SkyTok").tap()
         let open = button("Open SkyTok")
         XCTAssertFalse(open.isEnabled)
+        let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Use it smartly.")).firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout: 8))
         // A coordinate tap reaches the screen even though the control is disabled.
         open.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertEqual(app.state, .runningForeground)
