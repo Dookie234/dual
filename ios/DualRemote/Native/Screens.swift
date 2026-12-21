@@ -953,7 +953,14 @@ final class NativeRoot: UIHostingController<AnyView> {
         super.init(rootView: AnyView(DualApp(store: store, host: host)))
         view.backgroundColor = UIColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x10 / 255, alpha: 1)
         store.start(open: open)
+        if let s = Self.shot {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                withAnimation { store.sidebar = s == "sidebar"; store.activity = s == "activity"; store.settingsOpen = s == "settings" }
+            }
+        }
     }
+
+    static var shot: String?
 
     @MainActor required dynamic init?(coder: NSCoder) { fatalError() }
 

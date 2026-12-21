@@ -17,10 +17,15 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.bg
+        // for the screenshot job: -open <chat id>, -shot sidebar|activity|settings
+        let args = ProcessInfo.processInfo.arguments
+        func arg(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+        if let o = arg("-open") { pendingChat = o }
+        NativeRoot.shot = arg("-shot")
         if let url = UserDefaults.standard.string(forKey: "url") {
             if UserDefaults.standard.bool(forKey: "native") { showNative(url) } else { openDual(url) }
         } else { showSetup(nil) }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        if NativeRoot.shot == nil { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in } }
         NotificationCenter.default.addObserver(self, selector: #selector(wentBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.willEnterForegroundNotification, object: nil)
     }

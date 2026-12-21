@@ -1,0 +1,25 @@
+name: iOS screenshots
+
+on: workflow_dispatch
+
+jobs:
+  shots:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm ci && npx vite build
+      - name: Build for the simulator
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+          xcodebuild -project DualRemote.xcodeproj -scheme DualRemote -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -5
+      - run: |
+          nohup node .github/screens/mock.cjs > mock.log 2>&1 & echo $! > mock.pid
+          sleep 2 && curl -s -X POST localhost:47822/api/init -d '[]' | head -c 200
+      - run: bash .github/screens/ios.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: ios-shots, path: 'shots/*' }
