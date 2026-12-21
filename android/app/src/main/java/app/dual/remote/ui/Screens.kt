@@ -113,7 +113,8 @@ class Host(
 fun DualApp(store: DualStore, systemDark: Boolean, host: Host) {
     val theme = store.settings?.s("theme") ?: "system"
     val pal = if (theme == "light" || (theme == "system" && !systemDark)) LightPal else DarkPal
-    androidx.compose.runtime.CompositionLocalProvider(LocalPal provides pal) {
+    var viewing by remember { mutableStateOf<Viewing?>(null) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalPal provides pal, LocalShowImage provides { v: Viewing -> viewing = v }) {
         val p = pal
         Box(Modifier.fillMaxSize().background(p.bg)) {
             if (store.unpaired) { Unpaired(host); return@Box }
@@ -128,6 +129,7 @@ fun DualApp(store: DualStore, systemDark: Boolean, host: Host) {
             Toasts(store)
             SettingsSheet(store, host)
             if (store.offline || (!store.ready && !store.unpaired)) Offline(store.ready, host)
+            viewing?.let { v -> androidx.compose.runtime.key(v) { ImageViewer(v) { viewing = null } } }
         }
     }
 }
@@ -177,12 +179,16 @@ private fun Main(store: DualStore, host: Host) {
     if (store.activeId == null || list.isEmpty()) EmptyState(store, host) else Conversation(store, list, host)
 }
 
-private fun ctxFor(store: DualStore, host: Host, owner: String?): MsgCtx {
+private fun ctxFor(store: DualStore, host: Host, owner: String?, show: ((Viewing) -> Unit)?): MsgCtx {
     val sid = store.activeId
     val friend = store.link?.s("peerName")?.takeIf { it.isNotBlank() } ?: "Your friend"
     return MsgCtx(
         friend = friend, owner = owner,
-        onLink = { url -> if (isLocalFile(url)) { if (sid != null && owner == null) host.openUrl(store.api.fileUrl(sid, url)) } else host.openUrl(url) },
+        onLink = { url ->
+            val target = if (isLocalFile(url)) (if (sid != null && owner == null) store.api.attachmentUrl(url) ?: store.api.fileUrl(sid, url) else null) else url
+            // images open in the in-app viewer, everything else in a Custom Tab
+            if (target != null) { if (isImagePath(url) && show != null) show(Viewing(target)) else host.openUrl(target) }
+        },
         imageUrl = { src -> if (src.startsWith("http")) src else if (sid != null && owner == null && isLocalFile(src)) store.api.fileUrl(sid, src) else null },
         attachmentUrl = { store.api.attachmentUrl(it) },
         onRegenerate = { mid -> sid?.let { store.call("regenerate", it, mid) } },
@@ -198,7 +204,7 @@ private fun Conversation(store: DualStore, list: List<Msg>, host: Host) {
     var dockH by remember { mutableStateOf(0) }
     val groups = remember(list) { groupParallel(list) }
     val lastAgentId = list.lastOrNull { it.isAgent && it.kind == null && it.remote == null }?.id
-    val ctx = ctxFor(store, host, null)
+    val ctx = ctxFor(store, host, null, LocalShowImage.current)
     val nearBottom by remember {
         derivedStateOf {
             val info = state.layoutInfo
@@ -411,7 +417,7 @@ private fun FriendConversation(store: DualStore, id: String, host: Host) {
     var text by remember { mutableStateOf("") }
     var to by remember { mutableStateOf("both") }
     var sending by remember { mutableStateOf(false) }
-    val ctx = ctxFor(store, host, peer)
+    val ctx = ctxFor(store, host, peer, LocalShowImage.current)
     LaunchedEffect(id, list.size, list.lastOrNull()?.text?.length) { if (list.isNotEmpty()) state.scrollToItem(list.size, 100000) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = with(d) { dockH.toDp() } + 16.dp)) {

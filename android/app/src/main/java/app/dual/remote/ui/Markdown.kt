@@ -317,5 +317,8 @@ fun NetImage(url: String, modifier: Modifier = Modifier, scale: ContentScale = C
     val img by produceState<ImageBitmap?>(null, url) { value = Images.load(url) }
     val bmp = img
     if (bmp == null) Box(modifier.heightIn(min = 120.dp).fillMaxWidth().background(p.surface2))
-    else Image(bmp, null, modifier, contentScale = scale)
+    else {
+        val show = LocalShowImage.current
+        Image(bmp, null, if (show != null) modifier.press { show(Viewing(url, bmp)) } else modifier, contentScale = scale)
+    }
 }

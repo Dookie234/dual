@@ -273,7 +273,8 @@ fun Composer(store: DualStore, centered: Boolean, onAttach: () -> Unit) {
                     for (a in store.attachments.toList()) {
                         val prev = a.preview
                         if (prev != null) Box(Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, p.border, RoundedCornerShape(10.dp)).background(p.surface2)) {
-                            Image(prev, null, Modifier.size(64.dp), contentScale = ContentScale.Crop)
+                            val show = LocalShowImage.current
+                            Image(prev, null, Modifier.size(64.dp).press { show?.invoke(Viewing(bitmap = prev)) }, contentScale = ContentScale.Crop)
                             Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).background(Color(0x99000000), CircleShape).press { store.attachments.remove(a) }, contentAlignment = Alignment.Center) {
                                 Ic(IconData.x, Color.White, 12.dp)
                             }

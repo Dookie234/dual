@@ -72,7 +72,11 @@ class NativeActivity : ComponentActivity() {
     }
 
     private fun open(url: String) {
-        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { store?.toast("error", "No app can open that link.") }
+        try {
+            // web pages and files from the PC open inside the app (Custom Tab), not in a separate browser
+            if (url.startsWith("http")) androidx.browser.customtabs.CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse(url))
+            else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) { store?.toast("error", "No app can open that link.") }
     }
 
     /** Back to the classic (web) view, or to pairing. */
