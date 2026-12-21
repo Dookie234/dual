@@ -1,6 +1,11 @@
 include:
   - project.yml
 targets:
+  DualRemote:
+    settings:
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DUAL_UI_TESTS"
   DualRemoteUITests:
     type: bundle.ui-testing
     platform: iOS

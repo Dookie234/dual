@@ -7,6 +7,28 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        #if DUAL_UI_TESTS && targetEnvironment(simulator)
+        // Exercise the real presenter and the WKWebView bridge without shipping a test screen.
+        if ProcessInfo.processInfo.arguments.contains("-testHostedScreen") {
+            SkyTok.makeViewController = {
+                let controller = UIViewController()
+                controller.title = "Native screen test"
+                controller.view.backgroundColor = .systemBackground
+                let button = UIButton(type: .system)
+                button.setTitle("Check interaction", for: .normal)
+                button.addAction(UIAction { [weak button] _ in
+                    button?.setTitle("Interaction confirmed", for: .normal)
+                }, for: .touchUpInside)
+                button.translatesAutoresizingMaskIntoConstraints = false
+                controller.view.addSubview(button)
+                NSLayoutConstraint.activate([
+                    button.centerXAnchor.constraint(equalTo: controller.view.centerXAnchor),
+                    button.centerYAnchor.constraint(equalTo: controller.view.centerYAnchor)
+                ])
+                return controller
+            }
+        }
+        #endif
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.backgroundColor = Theme.bg
         w.rootViewController = MainViewController()
