@@ -11,7 +11,7 @@ This is an experimental standalone build of Dual (shown as **Dual** on the home 
 
 ## Privacy and limitations
 
-LiveContainer warns that guests are not isolated from one another. Only use trusted guests. The experimental build keeps its pairing link in memory, uses a nonpersistent Classic website data store and requires pairing again after restart. These measures do not make a hostile guest safe. Keep the prototype unpaired for guest trials. Normal Dual retains its existing pairing and Classic settings. The host retains its own app management and signing screens. Standard Dual notification handling is not wired into the host delegate.
+LiveContainer warns that guests are not isolated from one another. Only use trusted guests. At the owner's request, the experimental build saves its pairing link in the host app's private preferences (not the app group or keychain, which guests share). Guests opened through Open SkyTok run in the separate LiveProcess extension and cannot read it. Do not launch guests in-process from Manage apps: an in-process guest could read the saved link. Classic mode uses a nonpersistent website data store. These measures do not make a hostile guest safe. Normal Dual retains its existing pairing and Classic settings. The host retains its own app management and signing screens. Standard Dual notification handling is not wired into the host delegate.
 
 ## Source and build
 

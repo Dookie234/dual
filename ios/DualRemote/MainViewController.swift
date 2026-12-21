@@ -12,15 +12,16 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var previews: [String: (String, String)] = [:] // chat id -> (title, preview)
     private var bgTask: UIBackgroundTaskIdentifier = .invalid
 
-    #if DUAL_LIVE_HOST
-    // Never put a pairing URL in the container's preferences or app group.
-    private var pairingURL: String?
-    #else
+    // Dual LC (DUAL_LIVE_HOST) also saves the pairing link, at the owner's request.
+    // It goes in the host app's own standard defaults, which live in the host's private
+    // container. Guests opened by Open SkyTok run in the LiveProcess extension, a
+    // separate sandbox without access to it. Never use the app group or the keychain
+    // here: guests share those. A guest launched in-process from Manage apps could
+    // still read this file.
     private var pairingURL: String? {
         get { UserDefaults.standard.string(forKey: "url") }
         set { UserDefaults.standard.set(newValue, forKey: "url") }
     }
-    #endif
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     override var childForStatusBarStyle: UIViewController? { native }
