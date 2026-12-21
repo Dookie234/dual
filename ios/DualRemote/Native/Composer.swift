@@ -80,6 +80,7 @@ struct Seg: View {
             }
         }
         .padding(3)
+        .fixedSize()
         .background(RoundedRectangle(cornerRadius: 12).fill(p.dark ? p.elev : p.surface2))
     }
 }

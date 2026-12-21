@@ -166,6 +166,7 @@ final class DualStore {
     var pickFiles = false
     var seen: Set<String> = []
     @ObservationIgnored var onSessions: (([J]) -> Void)?
+    @ObservationIgnored var onTheme: ((Bool) -> Void)?
     @ObservationIgnored private var pendingOpen: String?
     @ObservationIgnored private var toastSeq = 0
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []

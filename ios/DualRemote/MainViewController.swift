@@ -13,6 +13,7 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var bgTask: UIBackgroundTaskIdentifier = .invalid
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    override var childForStatusBarStyle: UIViewController? { native }
 
     override func viewDidLoad() {
         super.viewDidLoad()

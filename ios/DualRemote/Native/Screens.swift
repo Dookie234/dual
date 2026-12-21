@@ -39,6 +39,7 @@ struct DualApp: View {
         }
         .environment(\.pal, p)
         .preferredColorScheme(p.dark ? .dark : .light)
+        .onChange(of: p.dark, initial: true) { _, d in store.onTheme?(d) }
         .animation(easeStd(0.22), value: store.settingsOpen)
         .environment(\.openURL, OpenURLAction { url in route(url); return .handled })
         .photosPicker(isPresented: $store.pickPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
@@ -953,6 +954,7 @@ final class NativeRoot: UIHostingController<AnyView> {
         super.init(rootView: AnyView(DualApp(store: store, host: host)))
         view.backgroundColor = UIColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x10 / 255, alpha: 1)
         store.start(open: open)
+        store.onTheme = { [weak self] d in self?.dark = d }
         if let s = Self.shot {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 withAnimation { store.sidebar = s == "sidebar"; store.activity = s == "activity"; store.settingsOpen = s == "settings" }
@@ -961,6 +963,8 @@ final class NativeRoot: UIHostingController<AnyView> {
     }
 
     static var shot: String?
+    var dark = true { didSet { if dark != oldValue { parent?.setNeedsStatusBarAppearanceUpdate() } } }
+    override var preferredStatusBarStyle: UIStatusBarStyle { dark ? .lightContent : .darkContent }
 
     @MainActor required dynamic init?(coder: NSCoder) { fatalError() }
 
