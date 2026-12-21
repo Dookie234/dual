@@ -1,0 +1,24 @@
+include:
+  - project.yml
+targets:
+  DualRemoteUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [DualRemoteUITests]
+    dependencies:
+      - target: DualRemote
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.dual.remote.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DualRemote
+        SWIFT_VERSION: "5.0"
+schemes:
+  DualRemoteChecks:
+    build:
+      targets:
+        DualRemote: all
+        DualRemoteUITests: [test]
+    test:
+      targets:
+        - DualRemoteUITests

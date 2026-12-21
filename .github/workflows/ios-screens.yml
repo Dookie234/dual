@@ -1,6 +1,12 @@
 name: iOS screenshots
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      ui_tests:
+        description: Run iPhone interaction tests instead of capturing screenshots
+        type: boolean
+        default: false
 
 jobs:
   shots:
@@ -10,16 +16,36 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: npm ci && npx vite build
+      - run: brew install xcodegen
       - name: Build for the simulator
+        if: ${{ !inputs.ui_tests }}
         run: |
-          brew install xcodegen
           cd ios && xcodegen generate
           xcodebuild -project DualRemote.xcodeproj -scheme DualRemote -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -5
       - run: |
           nohup node .github/screens/mock.cjs > mock.log 2>&1 & echo $! > mock.pid
           sleep 2 && curl -s -X POST localhost:47822/api/init -d '[]' | head -c 200
-      - run: bash .github/screens/ios.sh
-      - if: always()
+      - name: Test iPhone Settings in both modes
+        if: inputs.ui_tests
+        working-directory: ios
+        run: |
+          set -eo pipefail
+          xcodegen generate --spec ui-tests.yml
+          udid=$(xcrun simctl list devices available -j | jq -er '[.devices[][] | select(.name | test("^iPhone 1[4-7]( Pro)?$"))] | sort_by(.name) | last.udid')
+          xcrun simctl boot "$udid" || xcrun simctl bootstatus "$udid" -b
+          xcodebuild test -project DualRemote.xcodeproj -scheme DualRemoteChecks \
+            -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
+            -derivedDataPath build -resultBundlePath Settings.xcresult 2>&1 | tee ui-tests.log | tail -100
+      - if: always() && inputs.ui_tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-results
+          path: |
+            ios/Settings.xcresult
+            ios/ui-tests.log
+      - if: ${{ !inputs.ui_tests }}
+        run: bash .github/screens/ios.sh
+      - if: always() && !inputs.ui_tests
         uses: actions/upload-artifact@v4
         with: { name: ios-shots, path: 'shots/*' }
