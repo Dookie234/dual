@@ -9,6 +9,11 @@ This is an experimental standalone build of Dual (shown as **Dual** on the home 
 3. If no TikTok or SkyTok app is installed in it yet, the alert offers **Manage apps**. Add the IPA there, keep it visible, unlocked and shared, choose **Back to Dual** and try again. The App Store TikTok elsewhere on the phone can't be used here.
 4. Close the TikTok window with its close control. Tap **Copy logs** on the SkyTok tab. Report whether a real, interactive feed appeared, whether it closed back to Dual, and the copied log. A window request alone is not evidence that the guest loaded.
 
+## Troubleshooting
+
+- **Sound but no picture:** fixed in build 6. Guest windows are now attached above Dual instead of inside the hidden LiveContainer screen.
+- **Open SkyTok always errors:** fixed in build 5. Private (unshared) guests are allowed.
+
 ## Privacy and limitations
 
 LiveContainer warns that guests are not isolated from one another. Only use trusted guests. At the owner's request, the experimental build saves its pairing link in the host app's private preferences (not the app group or keychain, which guests share). Guests opened through Open SkyTok run in the separate LiveProcess extension and cannot read it. Do not launch guests in-process from Manage apps: an in-process guest could read the saved link. Classic mode uses a nonpersistent website data store. These measures do not make a hostile guest safe. Normal Dual retains its existing pairing and Classic settings. The host retains its own app management and signing screens. Standard Dual notification handling is not wired into the host delegate.
