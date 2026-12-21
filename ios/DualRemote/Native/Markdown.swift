@@ -286,11 +286,14 @@ struct NetImage: View {
     let url: URL
     var fill = false
     @State private var img: UIImage?
+    @Environment(\.showImage) private var showImage
     var body: some View {
         Group {
             if let img { Image(uiImage: img).resizable().aspectRatio(contentMode: fill ? .fill : .fit) }
             else { Rectangle().fill(p.surface2).frame(minHeight: 120) }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { if img != nil { showImage?(ViewerItem(url: url, image: img)) } }
         .task(id: url) { img = await ImageCache.shared.load(url) }
     }
 }

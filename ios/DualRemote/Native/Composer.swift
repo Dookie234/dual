@@ -108,6 +108,7 @@ struct Composer: View {
     @Bindable var store: DualStore
     var centered = false
     @FocusState private var focused: Bool
+    @Environment(\.showImage) private var showImage
     @State private var agentF = CGRect.zero
     @State private var modeF = CGRect.zero
     @State private var permF = CGRect.zero
@@ -151,7 +152,7 @@ struct Composer: View {
                     HStack(spacing: 6) {
                         ForEach(store.attachments) { a in
                             if let img = a.preview {
-                                Image(uiImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 10))
+                                Image(uiImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 10)).onTapGesture { showImage?(ViewerItem(image: img)) }
                                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.border, lineWidth: 1))
                                     .overlay(alignment: .topTrailing) {
                                         Ic(IconData.x, .white, 12).frame(width: 18, height: 18).background(Circle().fill(Color.black.opacity(0.6))).padding(4)

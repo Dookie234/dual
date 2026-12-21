@@ -13,6 +13,7 @@ struct DualApp: View {
     let host: Host
     @Environment(\.colorScheme) private var scheme
     @State private var photos: [PhotosPickerItem] = []
+    @State private var viewer: ViewerItem?
 
     var body: some View {
         let theme = store.settings?.s("theme") ?? "system"
@@ -35,6 +36,7 @@ struct DualApp: View {
                 if store.offline || !store.ready { Offline(wasReady: store.ready, host: host) }
             }
             MenuLayer(store: store)
+            if let v = viewer { ImageViewer(item: v) { viewer = nil }.zIndex(10) }
             if let id = store.renaming { RenameDialog(store: store, id: id) }
         }
         .environment(\.pal, p)
@@ -42,6 +44,7 @@ struct DualApp: View {
         .onChange(of: p.dark, initial: true) { _, d in store.onTheme?(d) }
         .animation(easeStd(0.22), value: store.settingsOpen)
         .environment(\.openURL, OpenURLAction { url in route(url); return .handled })
+        .environment(\.showImage) { v in UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil); viewer = v }
         .photosPicker(isPresented: $store.pickPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }
@@ -69,13 +72,15 @@ struct DualApp: View {
             }
         }
     }
-
-    /// Links in messages: web pages open in Safari, files open from the PC.
+    /// Links in messages: images open in the image viewer, web pages and files from the PC open inside the app.
     private func route(_ url: URL) {
         let href = url.scheme == "dual" ? (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "u" }?.value ?? "") : url.absoluteString
+        var target: URL? = nil
         if isLocalFile(href) {
-            if let sid = store.activeId, store.friendActive == nil, let u = store.api.fileURL(sid, href) { host.openURL(u) }
-        } else if let u = URL(string: href) { host.openURL(u) }
+            if let sid = store.activeId, store.friendActive == nil { target = store.api.attachmentURL(href) ?? store.api.fileURL(sid, href) }
+        } else { target = URL(string: href) }
+        guard let u = target else { return }
+        if isImagePath(href) { viewer = ViewerItem(url: u) } else { host.openURL(u) }
     }
 }
 
@@ -950,7 +955,7 @@ final class NativeRoot: UIHostingController<AnyView> {
         let store = DualStore(api: api)
         self.store = store
         store.onSessions = onStatus
-        let host = Host(onClassic: onClassic, onRescan: onRescan, openURL: { UIApplication.shared.open($0) })
+        let host = Host(onClassic: onClassic, onRescan: onRescan, openURL: { openInApp($0) })
         super.init(rootView: AnyView(DualApp(store: store, host: host)))
         view.backgroundColor = UIColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x10 / 255, alpha: 1)
         store.start(open: open)
