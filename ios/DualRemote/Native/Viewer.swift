@@ -37,7 +37,7 @@ struct ImageViewer: View {
     var body: some View {
         GeometryReader { g in
             ZStack {
-                Color.black.opacity(shown ? max(0, 1 - abs(dismissDrag) / 400) : 0).ignoresSafeArea()
+                Color.black.opacity(shown ? Double(max(0, 1 - abs(dismissDrag) / CGFloat(400))) : 0).ignoresSafeArea()
                 if let img {
                     Image(uiImage: img)
                         .resizable().aspectRatio(contentMode: .fit)
@@ -82,7 +82,7 @@ struct ImageViewer: View {
                         .padding(.horizontal, 16).padding(.top, 8)
                         Spacer()
                     }
-                    .opacity(shown ? max(0, 1 - abs(dismissDrag) / 200) : 0)
+                    .opacity(shown ? Double(max(0, 1 - abs(dismissDrag) / CGFloat(200))) : 0)
                     .transition(.opacity)
                 }
             }
