@@ -19,8 +19,10 @@ jobs:
           VER=$(node -p "require('./package.json').version")
           sed -i '' "s/MARKETING_VERSION: \"0.0.0\"/MARKETING_VERSION: \"$VER\"/; s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"${GITHUB_RUN_NUMBER}\"/" ios/project.yml
           cd ios && xcodegen generate
+          grep -Fq 'SkyTokFeed.swift in Sources' DualRemote.xcodeproj/project.pbxproj
       - name: Build (unsigned; Sideloadly or AltStore signs it with your Apple ID)
         run: |
+          set -eo pipefail
           cd ios
           xcodebuild -project DualRemote.xcodeproj -scheme DualRemote -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
@@ -29,6 +31,26 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/DualRemote.app Payload/
           zip -qry ../DualRemote.ipa Payload
           cd .. && ls -la DualRemote.ipa && shasum -a 256 DualRemote.ipa
+      - name: Check SkyTok sources and packaged IPA
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          # Classic Settings uses WebKit. Only the SkyTok feature must be native-only.
+          for source in Path("ios/DualRemote/Native").glob("SkyTok*.swift"):
+              code = source.read_text()
+              for marker in ("WebKit", "WKWebView", "SFSafariViewController", "UIApplication.shared.open", "SKYTOK_WEB_FEED"):
+                  if marker in code:
+                      raise SystemExit(f"Unexpected {marker} in {source}")
+          with ZipFile("DualRemote.ipa") as ipa:
+              for name in ipa.namelist():
+                  data = ipa.read(name).lower()
+                  for marker in ("tiktok.com", "tiktok://", "skytok://", "skytok_web_feed", "-testhostedscreen", "native screen test"):
+                      if any(marker.encode(enc) in data for enc in ("ascii", "utf-16le")):
+                          raise SystemExit(f"Unexpected {marker} in {name}")
+          print("SkyTok source and IPA marker checks passed")
+          PY
       - uses: actions/upload-artifact@v4
         with: { name: DualRemote-ipa, path: DualRemote.ipa }
       - name: Attach to the release

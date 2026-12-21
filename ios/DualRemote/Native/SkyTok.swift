@@ -15,12 +15,15 @@ enum SkyTok {
 
     enum Action { case open, copyLogs }
     enum Mode: String, Codable { case native = "Native", classic = "Classic" }
-    static var makeViewController: (() throws -> UIViewController)?
+    // Resolve the linked screen on every attempt. Only the simulator tests override this.
+    static var makeViewController: @MainActor () throws -> UIViewController? = SkyTokProvider.makeViewController
 
     // Keep only structured launch events. Never store URLs, chat state or raw errors here.
     private enum Event: String, Codable {
         case requested = "Open requested"
+        case retry = "Retry requested"
         case missing = "Missing native SkyTok component"
+        case loaded = "Native screen loaded"
         case failed = "Could not create native screen"
         case busy = "Another screen is open"
         case shown = "Native screen presented"
@@ -72,21 +75,52 @@ enum SkyTok {
             return
         }
 
-        record(.requested, mode)
+        launch(from: host, mode: mode, retry: false)
+    }
+
+    private static func launch(from host: UIViewController, mode: Mode, retry: Bool) {
+        record(retry ? .retry : .requested, mode)
+        SkyTokProvider.copyLogs = { _ = copyReport() }
+        SkyTokProvider.onEvent = { event in
+            switch event {
+            case .loaded: record(.loaded, mode)
+            case .failed(.notBundled): record(.missing, mode)
+            }
+        }
         func showFailure(_ event: Event, _ message: String) {
             record(event, mode)
             let alert = UIAlertController(title: "Couldn’t open SkyTok", message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Try again", style: .default) { [weak host, weak alert] _ in
+                // Wait for UIKit to finish dismissing this alert before presenting another screen.
+                let retryLaunch = { [weak host] in
+                    guard let host, host.viewIfLoaded?.window != nil,
+                          host.presentedViewController == nil else {
+                        record(.busy, mode)
+                        return
+                    }
+                    launch(from: host, mode: mode, retry: true)
+                }
+                if let transition = alert?.transitionCoordinator,
+                   transition.animate(alongsideTransition: nil, completion: { _ in retryLaunch() }) {
+                    return
+                }
+                if let alert, host?.presentedViewController === alert {
+                    alert.dismiss(animated: true, completion: retryLaunch)
+                } else {
+                    retryLaunch()
+                }
+            })
             alert.addAction(UIAlertAction(title: "Copy logs", style: .default) { _ in _ = copyReport() })
             alert.addAction(UIAlertAction(title: "OK", style: .cancel))
             host.present(alert, animated: true)
         }
         let screen: UIViewController
         do {
-            guard let controller = try makeViewController?() else {
-                showFailure(.missing, "This build of Dual doesn’t include the native SkyTok screen.")
-                return
-            }
+            guard let controller = try makeViewController() else { throw SkyTokFeedError.notBundled }
             screen = controller
+        } catch SkyTokFeedError.notBundled {
+            showFailure(.missing, "This build of Dual doesn’t include the native SkyTok screen.")
+            return
         } catch {
             showFailure(.failed, "SkyTok couldn’t start. You can try again or copy the launch logs.")
             return

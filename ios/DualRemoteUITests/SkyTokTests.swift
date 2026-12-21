@@ -51,9 +51,15 @@ final class SkyTokTests: XCTestCase {
                 open.tap()
                 let failure = app.alerts["Couldn’t open SkyTok"]
                 XCTAssertTrue(failure.waitForExistence(timeout: 8))
+                let missing = failure.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "native SkyTok screen")).firstMatch
+                XCTAssertTrue(missing.waitForExistence(timeout: 8))
                 if action == "Copy logs" {
+                    failure.buttons["Try again"].tap()
+                    XCTAssertTrue(missing.waitForExistence(timeout: 8))
+                    XCTAssertEqual(app.state, .runningForeground)
+                    if native { XCTAssertFalse(app.webViews.firstMatch.exists) }
                     let shot = XCTAttachment(screenshot: app.screenshot())
-                    shot.name = "Launch failed"
+                    shot.name = "Missing component after retry"
                     shot.lifetime = .keepAlways
                     add(shot)
                 }
@@ -71,6 +77,14 @@ final class SkyTokTests: XCTestCase {
         let text = report.staticTexts.allElementsBoundByIndex.map { $0.label }.joined(separator: " ")
         let normalized = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         XCTAssertTrue(normalized.contains("\(mode) \(expected)"), text)
+        if !withTestScreen {
+            let attempts = normalized.components(separatedBy: "\(mode) Open requested")
+            guard attempts.count >= 3 else { return XCTFail(text) }
+            let first = attempts[attempts.count - 2].components(separatedBy: "\(mode) Retry requested")
+            XCTAssertEqual(first.count, 2, text)
+            for attempt in first { XCTAssertTrue(attempt.contains("\(mode) \(expected)"), text) }
+            XCTAssertTrue(attempts.last?.contains("\(mode) \(expected)") == true, text)
+        }
         XCTAssertTrue(text.contains("iOS "))
         XCTAssertFalse(text.contains("127.0.0.1"))
         XCTAssertFalse(text.contains("#t="))
