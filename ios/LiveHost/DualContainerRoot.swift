@@ -9,21 +9,31 @@ struct DualContainerRoot: View {
 
     var body: some View {
         ZStack {
+            // Always mounted, only hidden: LCTabView owns LiveContainer's URL handling
+            // (certificate import callback from SideStore/AltStore, opening .ipa files)
+            // and its startup work. Mounting it only while managing dropped those URLs
+            // whenever iOS relaunched the app from SideStore.
+            VStack(spacing: 0) {
+                HStack {
+                    Button("Back to Dual") { managing = false }
+                    Spacer()
+                    Text("Manage apps").foregroundStyle(.secondary)
+                }.padding()
+                LCTabView(appDataFolderNames: $appDataFolderNames, tweakFolderNames: $tweakFolderNames)
+            }
+            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+            .opacity(managing ? 1 : 0)
+            .allowsHitTesting(managing)
+            .accessibilityHidden(!managing)
             DualPhoneView(managing: $managing)
                 .ignoresSafeArea()
-                .accessibilityHidden(managing)
+                .opacity(managing ? 0 : 1)
                 .allowsHitTesting(!managing)
-            if managing {
-                VStack(spacing: 0) {
-                    HStack {
-                        Button("Back to Dual") { managing = false }
-                        Spacer()
-                        Text("Manage apps").foregroundStyle(.secondary)
-                    }.padding()
-                    LCTabView(appDataFolderNames: $appDataFolderNames, tweakFolderNames: $tweakFolderNames)
-                }
-                .background(Color(uiColor: .systemBackground).ignoresSafeArea())
-            }
+                .accessibilityHidden(managing)
+        }
+        // A certificate callback or an opened .ipa needs LiveContainer's screens: show them.
+        .onReceive(DataManager.shared.model.$deepLink) { link in
+            if link != nil { managing = true }
         }
     }
 }
