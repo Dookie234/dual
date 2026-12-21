@@ -63,6 +63,8 @@ private func openDualGuest() async -> DualGuestResult {
     func isTikTok(_ model: LCAppModel) -> Bool {
         let id = (model.appInfo.bundleIdentifier() ?? "").lowercased()
         let name = (model.appInfo.displayName() ?? "").lowercased()
+        // SkyStore / Sky Patcher (com.skytok.patcher) builds SkyTok; it is not SkyTok itself.
+        if id.hasPrefix("com.skytok.patcher") || name.contains("skystore") || name.contains("patcher") { return false }
         return id.hasPrefix("com.zhiliaoapp.musically") || id == "com.claudetok.ios"
             || ["tiktok", "skytok"].contains { id.contains($0) || name.contains($0) }
     }
@@ -76,7 +78,9 @@ private func openDualGuest() async -> DualGuestResult {
     let library = DataManager.shared.model
     let visible = library.apps.filter { !$0.uiIsHidden && !$0.appInfo.isHidden && isTikTok($0) }
     let skyTok = visible.filter(isSkyTok)
-    let matches = skyTok.isEmpty ? visible : skyTok
+    // Prefer the SkyStore output bundle ID when several SkyTok-named copies exist.
+    let exact = skyTok.filter { ($0.appInfo.bundleIdentifier() ?? "").lowercased() == "com.claudetok.ios" }
+    let matches = exact.count == 1 ? exact : (skyTok.isEmpty ? visible : skyTok)
     guard let app = matches.first else {
         if library.hiddenApps.contains(where: isTikTok) || library.apps.contains(where: isTikTok) { return .hidden }
         return library.apps.isEmpty && library.hiddenApps.isEmpty ? .emptyLibrary : .absent
