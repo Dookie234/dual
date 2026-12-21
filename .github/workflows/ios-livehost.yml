@@ -5,6 +5,7 @@ on:
     branches: [codex/iphone-skytok-tab]
     paths:
       - 'ios/LiveHost/**'
+      - 'ios/DualRemote/**'
       - '.github/workflows/ios-livehost.yml'
   workflow_dispatch:
 
