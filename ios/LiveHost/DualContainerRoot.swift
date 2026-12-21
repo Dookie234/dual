@@ -66,15 +66,25 @@ private func openDualGuest() async -> DualGuestResult {
         return id.hasPrefix("com.zhiliaoapp.musically") || id == "com.claudetok.ios"
             || ["tiktok", "skytok"].contains { id.contains($0) || name.contains($0) }
     }
+    // SkyTok builds (SkyStore output, bundle com.claudetok.ios or a SkyTok name) win over
+    // plain TikTok, so keeping both installed still opens SkyTok.
+    func isSkyTok(_ model: LCAppModel) -> Bool {
+        let id = (model.appInfo.bundleIdentifier() ?? "").lowercased()
+        let name = (model.appInfo.displayName() ?? "").lowercased()
+        return id == "com.claudetok.ios" || id.contains("skytok") || name.contains("skytok")
+    }
     let library = DataManager.shared.model
-    let matches = library.apps.filter { !$0.uiIsHidden && !$0.appInfo.isHidden && isTikTok($0) }
+    let visible = library.apps.filter { !$0.uiIsHidden && !$0.appInfo.isHidden && isTikTok($0) }
+    let skyTok = visible.filter(isSkyTok)
+    let matches = skyTok.isEmpty ? visible : skyTok
     guard let app = matches.first else {
         if library.hiddenApps.contains(where: isTikTok) || library.apps.contains(where: isTikTok) { return .hidden }
         return library.apps.isEmpty && library.hiddenApps.isEmpty ? .emptyLibrary : .absent
     }
     guard matches.count == 1 else { return .multiple }
     guard !app.uiIsLocked, !app.appInfo.isLocked else { return .restricted }
-    guard app.uiIsShared, app.appInfo.isShared else { return .unshared }
+    // Private (unshared) apps work in a LiveProcess window and are sandboxed to their own
+    // container there (AppSceneViewController), so they are allowed and even preferred.
     guard !app.isAppRunning, !app.isSigningInProgress else { return .busy }
     guard !app.appInfo.isJITNeeded, UIDevice.current.userInterfaceIdiom == .phone else { return .unsupported }
     #if is32BitSupported

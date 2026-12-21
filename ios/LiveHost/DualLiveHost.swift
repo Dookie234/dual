@@ -23,7 +23,7 @@ public enum DualGuestResult: String {
         case .hidden: return "TikTok is installed but hidden. Unhide it in Manage apps and try again."
         case .multiple: return "Several matching apps are available. Keep one visible in Manage apps and try again."
         case .restricted: return "The app is locked. Review its settings in Manage apps."
-        case .unshared: return "LiveContainer needs a shared app for in-app windows. Check the app’s settings in Manage apps."
+        case .unshared: return "This app’s storage setting isn’t supported. Check its settings in Manage apps."
         case .extensionMissing: return "The LiveProcess extension is missing. This installation can’t open in-app windows."
         case .busy: return "The app is still starting. Wait a moment and try again."
         case .unsupported: return "This app’s settings require a different launch mode. Dual can only open an in-app window."
