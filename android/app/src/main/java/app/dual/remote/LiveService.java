@@ -38,13 +38,13 @@ import java.util.Map;
 public class LiveService extends Service {
     static final String CH_WORK = "work", CH_DONE = "done";
     static final int ID_WORK = 1;
-    static final String EXTRA_OPEN = "open";
+    public static final String EXTRA_OPEN = "open";
 
     /** id -> title of the chats running now */
     static final Map<String, String> running = new LinkedHashMap<>();
     static final Map<String, String[]> recent = new LinkedHashMap<>(); // id -> {title, preview}
     static long since = 0;
-    static boolean appVisible = false;
+    public static boolean appVisible = false;
     private static boolean serviceUp = false;
 
     /** Called (on the main thread) with the page's JSON: {running:[{id,title}], recent:[{id,title,preview}]}. */
@@ -65,7 +65,7 @@ public class LiveService extends Service {
     }
 
     /** Dual's own session list (from its API or event stream): [{id,title,running,preview}]. */
-    static void fromSessions(Context ctx, JSONArray list) {
+    public static void fromSessions(Context ctx, JSONArray list) {
         Map<String, String> now = new LinkedHashMap<>();
         recent.clear();
         for (int i = 0; i < list.length(); i++) {
@@ -210,7 +210,7 @@ public class LiveService extends Service {
 
     // ---------- notifications
 
-    static NotificationManager nm(Context c) { return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); }
+    public static NotificationManager nm(Context c) { return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); }
 
     static void channels(Context c) {
         NotificationManager m = nm(c);
