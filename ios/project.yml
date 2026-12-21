@@ -2,7 +2,7 @@ name: DualRemote
 options:
   bundleIdPrefix: app.dual
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "17.0"
 targets:
   DualRemote:
     type: application

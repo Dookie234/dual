@@ -37,9 +37,13 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     private func showNative(_ url: String) {
         clear()
-        guard let n = NativeRoot(link: url, onClassic: { [weak self] in
+        let open = pendingChat
+        pendingChat = nil
+        guard let n = NativeRoot(link: url, open: open, onClassic: { [weak self] in
             UserDefaults.standard.set(false, forKey: "native")
             self?.openDual(url)
+        }, onRescan: { [weak self] in
+            self?.forget(); self?.scan()
         }, onStatus: { [weak self] sessions in
             // same running/done tracking the web view reports
             let running = sessions.filter { ($0["running"] as? Bool) == true }.map { ["id": $0["id"] ?? "", "title": $0["title"] ?? "Chat"] }
@@ -115,7 +119,7 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.validLink(t) else { showSetup("That isn't a Dual pairing code. Use the QR code from Dual → Settings → Remote."); return }
         UserDefaults.standard.set(t, forKey: "url")
-        openDual(t)
+        if UserDefaults.standard.bool(forKey: "native") { showNative(t) } else { openDual(t) }
     }
 
     private func forget() {
@@ -190,7 +194,8 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func openChat(_ id: String) {
         guard id.range(of: "^[A-Za-z0-9_-]{1,80}$", options: .regularExpression) != nil else { return }
-        if let w = web { w.evaluateJavaScript("window.__dualOpen && window.__dualOpen('\(id)')") } else { pendingChat = id }
+        if let n = native { n.open(id) }
+        else if let w = web { w.evaluateJavaScript("window.__dualOpen && window.__dualOpen('\(id)')") } else { pendingChat = id }
     }
 
     // MARK: web view
