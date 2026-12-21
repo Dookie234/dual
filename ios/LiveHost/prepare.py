@@ -49,6 +49,12 @@ edit("MultitaskSupport/MultitaskDockView.swift",
      "keyWindow!.rootViewController!.view.subviews.first!.addSubview(self.windowHostingView)",
      "keyWindow!.addSubview(self.windowHostingView)")
 
+# No multitask dock in Dual LC. Keep its running-app tracking (bringMultitaskViewToFront
+# uses it, so Open SkyTok restores a minimized window) but never show the dock UI.
+edit("MultitaskSupport/MultitaskDockView.swift",
+     "@objc public func showDock() {\n        guard isDockEnabled() else { return }",
+     "@objc public func showDock() {\n        if Bool(\"dual\") == nil { return } // Dual LC: dock hidden\n        guard isDockEnabled() else { return }")
+
 # Build Dual in its own Swift module to avoid clashes with upstream AppDelegate and types.
 project = "LiveContainer.xcodeproj/project.pbxproj"
 anchor = "PRODUCT_BUNDLE_IDENTIFIER = com.kdtLiveContainerSwiftUI;"
