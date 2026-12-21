@@ -13,7 +13,7 @@ enum SkyTok {
         .c(16.2, 19, 13.9, 19.3, 12, 18.2), .c(10.2, 19.3, 8.2, 18.9, 7, 17.5), .z
     ]
 
-    enum Action { case open, copyLogs }
+    enum Action { case open, copyLogs, manageApps }
     enum Mode: String, Codable { case native = "Native", classic = "Classic" }
     // Resolve the linked screen on every attempt. Only the simulator tests override this.
     static var makeViewController: @MainActor () throws -> UIViewController? = SkyTokProvider.makeViewController
@@ -77,6 +77,14 @@ enum SkyTok {
             if action == .open { record(.busy, mode) }
             return
         }
+        #if DUAL_LIVE_HOST
+        if action == .manageApps {
+            DualLiveHost.manageApps?()
+            return
+        }
+        #else
+        if action == .manageApps { return } // only Dual LC has an app library
+        #endif
         if action == .copyLogs {
             let alert = UIAlertController(title: "Logs copied", message: copyReport(), preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))
@@ -194,6 +202,12 @@ struct SkyTokPane: View {
             }
             .padding(.horizontal, 12).frame(height: 44).contentShape(Rectangle())
             .press { perform(.copyLogs) }.padding(.top, 4)
+            #if DUAL_LIVE_HOST
+            // Dual LC: LiveContainer's app library (add SkyTok/TikTok, certificate, settings).
+            Text("Manage apps").ts(13, p.text2, 500)
+            .padding(.horizontal, 12).frame(height: 44).contentShape(Rectangle())
+            .press { perform(.manageApps) }
+            #endif
             HStack(alignment: .top, spacing: 10) {
                 Ic(IconData.shieldAlert, p.text2, 16)
                     .padding(.top, 2).accessibilityHidden(true)
